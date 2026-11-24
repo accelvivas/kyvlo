@@ -1,56 +1,44 @@
-# Welcome to your Expo app 👋
+# Kyvlo
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Kyvlo is an offline-first digital business card and daily QR wallet. The project includes its Expo Router foundation and a versioned local SQLite data layer. It intentionally contains no camera, QR rendering, secret storage, account, analytics, or network-backed feature implementation.
 
-## Get started
+## Requirements
 
-1. Install dependencies
+- Node.js 22.13+ on 22.x, 24.3+ on 24.x, or Node.js 26+
+- npm
+- A compatible Expo Go build for SDK 58 for supported device testing
 
-   ```bash
-   npm install
-   ```
+## Start
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sh
+npm install
+npm run start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+On Windows systems that block PowerShell script shims, use:
 
-### Other setup steps
+```powershell
+npm.cmd install
+npx.cmd expo start
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Quality checks
 
-## Learn more
+```sh
+npm run typecheck
+npm run lint
+npx expo-doctor@latest
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Routes
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+The SDK 58 template uses `src/app` as its Expo Router root.
 
-## Join the community
+- `/(tabs)` — exactly three tabs: My Cards, QR Vault, and Scan
+- `/card/[id]` — future card details placeholder
+- `/vault/add` and `/vault/view/[id]` — future QR placeholders
+- `/contacts` and `/contacts/[id]` — future contact placeholders
 
-Join our community of developers creating universal apps.
+See [docs/phase1-foundation.md](docs/phase1-foundation.md) for the full foundation record and device-test limitations.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+See [docs/data-layer.md](docs/data-layer.md) for schema v1, repository APIs, recovery behavior, and SQLite verification steps.

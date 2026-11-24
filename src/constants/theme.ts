@@ -1,65 +1,37 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
+const primaryAction = '#418BFF';
+const white = '#FFFFFF';
 
-import '@/global.css';
-
-import { Platform } from 'react-native';
-
-export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+export const theme = {
+  colors: {
+    background: '#0B0D12',
+    surface: '#161A22',
+    surfaceRaised: '#202632',
+    border: '#2A3240',
+    text: '#F8FAFC',
+    textMuted: '#A7B0BD',
+    accent: primaryAction,
+    brandMark: white,
+    qrSurface: white,
+    qrInk: '#000000',
+    persona: { professional: primaryAction, social: '#C65D9E', gaming: '#9675DF' },
   },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+  typography: {
+    largeTitle: { fontSize: 28, fontWeight: '700' },
+    title: { fontSize: 24, fontWeight: '600' },
+    heading: { fontSize: 18, fontWeight: '600' },
+    body: { fontSize: 15, fontWeight: '400' },
+    secondary: { fontSize: 13, fontWeight: '400' },
+    caption: { fontSize: 12, fontWeight: '400' },
+  },
+  spacing: { xs: 4, sm: 8, compact: 12, md: 16, comfortable: 20, lg: 24, xl: 32, xxl: 40 },
+  radius: { sm: 4, md: 8, lg: 12 },
+  border: { width: 1 },
+  icon: { sm: 16, md: 20, lg: 24, stroke: 1.5 },
+  control: {
+    minTouchTarget: 48,
+    buttonHeight: 48,
+    compactButtonHeight: 40,
+    inputHeight: 48,
+    inputPadding: 12,
   },
 } as const;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
-
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
-
-export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
-} as const;
-
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;

@@ -1,0 +1,78 @@
+export const PERSONAS = ['professional', 'social', 'gaming'] as const;
+export type Persona = (typeof PERSONAS)[number];
+
+export const QR_CATEGORIES = ['payment', 'wifi', 'loyalty', 'other'] as const;
+export type QrCategory = (typeof QR_CATEGORIES)[number];
+
+export const RENDER_TYPES = ['vector', 'image'] as const;
+export type RenderType = (typeof RENDER_TYPES)[number];
+
+export const CARD_MODES = ['vcard', 'primary_link'] as const;
+export type CardMode = (typeof CARD_MODES)[number];
+
+export const RELATIONSHIP_TAGS = ['Personal', 'Professional', 'Client', 'Lead', 'Other'] as const;
+export type RelationshipTag = (typeof RELATIONSHIP_TAGS)[number];
+
+export const SOCIAL_PLATFORMS = [
+  'linkedin', 'instagram', 'facebook', 'x', 'tiktok', 'youtube', 'github', 'discord', 'twitch', 'other',
+] as const;
+export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
+
+export type SocialLink = { platform: SocialPlatform; value: string };
+
+export type MyCardRow = {
+  id: string; persona: string; title: string; full_name: string; subtitle: string | null;
+  phone: string | null; email: string | null; website_url: string | null; socials_json: string;
+  default_mode: string; primary_link_platform: string | null; accent_color: string;
+  sort_order: number; updated_at: string;
+};
+
+export type VaultQrRow = {
+  id: string; title: string; category: string; render_type: string; payload_ref: string;
+  image_uri: string | null; is_sensitive: number; is_pinned: number; created_at: string;
+};
+
+export type SavedContactRow = {
+  id: string; full_name: string; subtitle: string | null; phone: string | null; email: string | null;
+  primary_url: string | null; socials_json: string | null; raw_payload: string | null;
+  note: string | null; category_tag: string; created_at: string;
+};
+
+export type MyCard = {
+  id: string; persona: Persona; title: string; fullName: string; subtitle: string | null;
+  phone: string | null; email: string | null; websiteUrl: string | null; socials: SocialLink[];
+  defaultMode: CardMode; primaryLinkPlatform: SocialPlatform | null; accentColor: string;
+  sortOrder: number; updatedAt: string; dataWarnings: string[];
+};
+
+export type VaultQr = {
+  id: string; title: string; category: QrCategory; renderType: RenderType;
+  imageUri: string | null; isSensitive: boolean; isPinned: boolean; createdAt: string;
+};
+
+export type SavedContact = {
+  id: string; fullName: string; subtitle: string | null; phone: string | null; email: string | null;
+  primaryUrl: string | null; socials: SocialLink[] | null; rawPayload: string | null;
+  note: string | null; categoryTag: RelationshipTag; createdAt: string; dataWarnings: string[];
+};
+
+export type UpdateCardInput = {
+  title?: string; fullName?: string; subtitle?: string | null; phone?: string | null;
+  email?: string | null; websiteUrl?: string | null; socials?: SocialLink[];
+  defaultMode?: CardMode; primaryLinkPlatform?: SocialPlatform | null; accentColor?: string;
+};
+
+export type VaultQrContent =
+  | { renderType: 'vector'; payload: string; isSensitive?: boolean }
+  | { renderType: 'image'; imageUri: string; decodedPayload: string; isSensitive?: boolean };
+
+export type UpdateVaultQrInput = VaultQrContent & { title: string; category: QrCategory };
+export type CreateVaultQrInput = UpdateVaultQrInput & { isPinned?: boolean };
+
+export type CreateContactInput = {
+  id?: string; fullName: string; subtitle?: string | null; phone?: string | null; email?: string | null;
+  primaryUrl?: string | null; socials?: SocialLink[] | null; rawPayload?: string | null;
+  note?: string | null; categoryTag?: RelationshipTag; createdAt?: string;
+};
+
+export type UpdateContactInput = Partial<Omit<CreateContactInput, 'id' | 'createdAt'>>;

@@ -1,0 +1,115 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { Persona } from '@/types/models';
+
+export const DATABASE_NAME = 'kyvlo.db';
+export const DATABASE_VERSION = 2;
+
+export type RepositoryErrorCode = 'invalid_input' | 'not_found' | 'conflict' | 'data_corruption' | 'database';
+
+export class RepositoryError extends Error {
+  constructor(public readonly code: RepositoryErrorCode, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'RepositoryError';
+  }
+}
+
+const personaSeeds: readonly { id: string; persona: Persona; sortOrder: number; accent: string }[] = [
+  { id: 'card-professional', persona: 'professional', sortOrder: 0, accent: '#4B8DFF' },
+  { id: 'card-social', persona: 'social', sortOrder: 1, accent: '#A77BF3' },
+  { id: 'card-gaming', persona: 'gaming', sortOrder: 2, accent: '#36B58A' },
+];
+
+const schemaV1 = `
+  CREATE TABLE IF NOT EXISTS my_cards (
+    id TEXT PRIMARY KEY NOT NULL,
+    persona TEXT NOT NULL CHECK (persona IN ('professional', 'social', 'gaming')),
+    title TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    subtitle TEXT DEFAULT NULL,
+    phone TEXT DEFAULT NULL,
+    email TEXT DEFAULT NULL,
+    website_url TEXT DEFAULT NULL,
+    socials_json TEXT NOT NULL,
+    default_mode TEXT NOT NULL DEFAULT 'vcard' CHECK (default_mode IN ('vcard', 'primary_link')),
+    primary_link_platform TEXT DEFAULT NULL CHECK (primary_link_platform IS NULL OR primary_link_platform IN ('linkedin', 'instagram', 'facebook', 'x', 'tiktok', 'youtube', 'github', 'discord', 'twitch', 'other')),
+    accent_color TEXT NOT NULL,
+    sort_order INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (persona)
+  );
+
+  CREATE TABLE IF NOT EXISTS vault_qrs (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL CHECK (category IN ('payment', 'wifi', 'loyalty', 'other')),
+    render_type TEXT NOT NULL CHECK (render_type IN ('vector', 'image')),
+    payload_ref TEXT NOT NULL,
+    image_uri TEXT DEFAULT NULL,
+    is_sensitive INTEGER NOT NULL DEFAULT 0 CHECK (is_sensitive IN (0, 1)),
+    is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS saved_contacts (
+    id TEXT PRIMARY KEY NOT NULL,
+    full_name TEXT NOT NULL,
+    subtitle TEXT DEFAULT NULL,
+    phone TEXT DEFAULT NULL,
+    email TEXT DEFAULT NULL,
+    primary_url TEXT DEFAULT NULL,
+    socials_json TEXT DEFAULT NULL,
+    raw_payload TEXT DEFAULT NULL,
+    note TEXT DEFAULT NULL,
+    category_tag TEXT NOT NULL DEFAULT 'Personal' CHECK (category_tag IN ('Personal', 'Professional', 'Client', 'Lead', 'Other')),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_my_cards_sort_order ON my_cards (sort_order, persona);
+  CREATE INDEX IF NOT EXISTS idx_vault_qrs_pinned_created ON vault_qrs (is_pinned DESC, created_at DESC, id);
+  CREATE INDEX IF NOT EXISTS idx_vault_qrs_category ON vault_qrs (category);
+  CREATE INDEX IF NOT EXISTS idx_saved_contacts_name ON saved_contacts (full_name COLLATE NOCASE, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_saved_contacts_tag ON saved_contacts (category_tag COLLATE NOCASE);
+`;
+
+export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const currentVersion = versionRow?.user_version ?? 0;
+
+  if (currentVersion > DATABASE_VERSION) {
+    throw new RepositoryError('database', `Database version ${currentVersion} is newer than supported version ${DATABASE_VERSION}.`);
+  }
+  await db.withTransactionAsync(async () => {
+    if (currentVersion < 1) {
+      await db.execAsync(schemaV1);
+    }
+
+    const now = new Date().toISOString();
+    for (const seed of personaSeeds) {
+      await db.runAsync(
+        `INSERT INTO my_cards
+          (id, persona, title, full_name, socials_json, default_mode, accent_color, sort_order, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(persona) DO NOTHING`,
+        [seed.id, seed.persona, '', '', '[]', 'vcard', seed.accent, seed.sortOrder, now],
+      );
+    }
+
+    if (currentVersion < 2) {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS vault_secret_keys (key TEXT PRIMARY KEY NOT NULL);
+        PRAGMA user_version = 2;
+      `);
+    }
+  });
+}
+
+export function asRepositoryError(error: unknown, operation: string): RepositoryError {
+  if (error instanceof RepositoryError) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  if (/UNIQUE constraint failed/i.test(message)) {
+    return new RepositoryError('conflict', `${operation} conflicts with an existing record.`, { cause: error });
+  }
+  return new RepositoryError('database', `${operation} failed.`, { cause: error });
+}
