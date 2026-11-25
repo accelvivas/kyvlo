@@ -11,6 +11,7 @@ export const theme = {
     textMuted: '#A7B0BD',
     accent: primaryAction,
     focus: '#83B5FF',
+    error: '#FF9CA9',
     brandMark: white,
     qrSurface: white,
     qrInk: '#000000',

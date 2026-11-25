@@ -5,17 +5,18 @@ import { theme } from '@/constants/theme';
 
 import { GlassSurface } from './GlassSurface';
 
-export function GlassAction({ label, onPress, primary = false, disabled = false }: {
+export function GlassAction({ label, onPress, primary = false, disabled = false, selected }: {
   label: string;
   onPress?: () => void;
   primary?: boolean;
   disabled?: boolean;
+  selected?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       onFocus={() => setFocused(true)}
