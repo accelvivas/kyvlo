@@ -10,7 +10,10 @@
     "backgroundColor": "#0B0D12",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.kyvlo.app"
+      "bundleIdentifier": "com.kyvlo.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow Kyvlo to use the camera to scan QR codes."
+      }
     },
     "android": {
       "package": "com.kyvlo.app",
