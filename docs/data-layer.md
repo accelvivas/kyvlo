@@ -1,6 +1,6 @@
 # SQLite data layer
 
-Recorded on 2026-11-24 (Asia/Manila). This document records schema v1 and the original repository contracts. The schema v2 vault journal is described in [Vault secret lifecycle](vault-security.md). The schema v3 persona link migration is described in [My Cards](my-cards.md).
+Recorded on 2026-11-24 (Asia/Manila). This document records schema v1 and the original repository contracts. The schema v2 vault journal is described in [Vault secret lifecycle](vault-security.md). The schema v3 persona link migration is described in [My Cards](my-cards.md). Schema v4 adds public duplicate detection, managed image cleanup, and pin enforcement in [QR Vault](qr-vault.md).
 
 ## Initialization and migration policy
 

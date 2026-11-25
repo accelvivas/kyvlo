@@ -1,6 +1,6 @@
 # Vault secret lifecycle
 
-Use `createMobileVaultRepository(db)` with the initialized SQLite context. The repository is local to the device. Schema v2 adds `vault_secret_keys` to journal opaque keys and preserves the three existing tables. There is no legacy secret migration. Old vector rows with references outside this contract require recreation from the original.
+Use `createMobileVaultRepository(db)` with the initialized SQLite context. The repository is local to the device. Schema v2 adds `vault_secret_keys` to journal opaque keys and preserves the three existing tables. There is no legacy secret migration. Old vector rows with references outside this contract require recreation from the original. [QR Vault](qr-vault.md) records the current image policy and schema v4.
 
 | Operation | Contract |
 | --- | --- |
@@ -9,7 +9,7 @@ Use `createMobileVaultRepository(db)` with the initialized SQLite context. The r
 | List and search | Return metadata. Search matches the displayed title using SQLite's default ASCII case folding. Protected titles use the fixed label “Protected QR” and protected records have no image URI. |
 | View | Call `getSecret(id, signal, present)` from a focused viewer. Each call prompts for OS authentication. Keep the payload in that viewer's transient state. Abort on blur, navigation or unmount and clear immediately when `present(null)` fires. Leaving the foreground, replacing or deleting the item revokes an active reveal. Resume requires a fresh request. |
 | Copy and share | Keep these actions disabled for protected records. The repository offers public vector access separately. Route parameters contain IDs only. |
-| Import | Decode in memory and classify before copying or caching any image. Pass only the vector payload for protected imports, and discard the source image reference. Payment and Wi-Fi image fallback are blocked. A private payment screenshot cannot be retained securely in Phase 1. Public image callers must verify that the image, its filename and title are safe to persist. |
+| Import | Decode in memory and classify before copying an image to documents. Pass only the vector payload for protected imports and discard the source reference. Wi-Fi and private payment image fallback are blocked. The app cannot tell whether arbitrary image contents are public. Public images require confirmation under the [current preservation policy](qr-vault.md). |
 | Delete | Commit SQLite deletion first, then remove the unreferenced SecureStore key. A `cleanupPending` result means the record is already deleted and key removal needs retry. |
 | Recovery | Call `cleanupOrphans()` after initialization or on explicit maintenance. It checks only journaled opaque keys, skips referenced keys, and returns a failure count. It can retry an interrupted create, edit or delete without listing or reading secrets. If the journal itself is lost, there is no SecureStore enumeration API to discover those keys. Missing or unreadable values require deleting the item and recreating it from the original source. |
 

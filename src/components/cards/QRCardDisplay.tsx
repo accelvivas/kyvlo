@@ -1,11 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GlassAction } from '@/components/common/GlassAction';
-import { ScreenState } from '@/components/common/ScreenState';
+import { VectorQr } from '@/components/common/VectorQr';
 import { theme } from '@/constants/theme';
 import type { CardMode } from '@/types/models';
 import { validateExternalUrl } from '@/utils/urlSecurity';
@@ -15,16 +14,12 @@ type Props = { value: string; mode: CardMode; name: string; onClose: () => void 
 // This component is mounted only during a foreground reveal. Prompt 08 can attach its
 // guarded brightness hook to this lifetime without owning card address or mode changes.
 export function QRCardDisplay({ value, mode, name, onClose }: Props) {
-  const [width, setWidth] = useState(0);
   const [openFailed, setOpenFailed] = useState(false);
   const live = useRef(false);
   useEffect(() => {
     live.current = true;
     return () => { live.current = false; };
   }, []);
-  const size = Math.min(320, Math.floor(width));
-  // Version 1 has 21 modules. Reserving that ratio covers four modules at every density.
-  const quietZone = Math.ceil(size * theme.qr.quietZoneModules / 21);
   const destination = mode === 'primary_link' ? validateExternalUrl(value) : null;
 
   function confirmOpen() {
@@ -53,21 +48,12 @@ export function QRCardDisplay({ value, mode, name, onClose }: Props) {
       <StatusBar style="light" />
       <SafeAreaView style={styles.page}>
         <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.viewer} accessibilityViewIsModal
-            onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+          <View style={styles.viewer} accessibilityViewIsModal>
             <Text accessibilityRole="header" style={styles.heading}>{name}</Text>
             <Text style={styles.description}>
               {mode === 'vcard' ? 'Scan with another phone to add this contact.' : 'Scan with another phone to open the selected link.'}
             </Text>
-            {size > 0 && (
-              <QRRenderBoundary>
-                <View accessible accessibilityRole="image" accessibilityLabel={mode === 'vcard' ? 'Contact QR code' : 'Direct link QR code'}
-                  style={styles.code}>
-                  <QRCode value={value} size={size} quietZone={quietZone} ecl="M"
-                    color={theme.colors.qrInk} backgroundColor={theme.colors.qrSurface} />
-                </View>
-              </QRRenderBoundary>
-            )}
+            <VectorQr value={value} label={mode === 'vcard' ? 'Contact QR code' : 'Direct link QR code'} />
             {destination?.status === 'VALID' && (
               <>
                 <Text style={styles.description}>{destination.value.preview}</Text>
@@ -83,21 +69,10 @@ export function QRCardDisplay({ value, mode, name, onClose }: Props) {
   );
 }
 
-class QRRenderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed ? (
-      <ScreenState kind="error" title="QR unavailable" detail="Close the viewer and simplify the card or link." />
-    ) : this.props.children;
-  }
-}
-
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: theme.colors.background },
   scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.lg },
   viewer: { width: '100%', maxWidth: 420, alignItems: 'center', gap: theme.spacing.md },
   heading: { ...theme.typography.title, textAlign: 'center', color: theme.colors.text },
   description: { ...theme.typography.body, textAlign: 'center', color: theme.colors.textMuted },
-  code: { backgroundColor: theme.colors.qrSurface },
 });
