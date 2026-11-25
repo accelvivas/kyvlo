@@ -14,16 +14,17 @@ export const RELATIONSHIP_TAGS = ['Personal', 'Professional', 'Client', 'Lead', 
 export type RelationshipTag = (typeof RELATIONSHIP_TAGS)[number];
 
 export const SOCIAL_PLATFORMS = [
-  'linkedin', 'instagram', 'facebook', 'x', 'tiktok', 'youtube', 'github', 'discord', 'twitch', 'other',
+  'linkedin', 'instagram', 'facebook', 'x', 'tiktok', 'youtube', 'github', 'discord', 'twitch', 'other', 'messenger', 'steam',
 ] as const;
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 
-export type SocialLink = { platform: SocialPlatform; value: string };
+export type SocialLink = { platform: SocialPlatform; value: string; numericUserId?: string };
+export type CardPrimaryLink = SocialPlatform | 'portfolio';
 
 export type MyCardRow = {
   id: string; persona: string; title: string; full_name: string; subtitle: string | null;
   phone: string | null; email: string | null; website_url: string | null; socials_json: string;
-  default_mode: string; primary_link_platform: string | null; accent_color: string;
+  default_mode: string; primary_link_platform: string | null; primary_link_key: string | null; accent_color: string;
   sort_order: number; updated_at: string;
 };
 
@@ -41,7 +42,7 @@ export type SavedContactRow = {
 export type MyCard = {
   id: string; persona: Persona; title: string; fullName: string; subtitle: string | null;
   phone: string | null; email: string | null; websiteUrl: string | null; socials: SocialLink[];
-  defaultMode: CardMode; primaryLinkPlatform: SocialPlatform | null; accentColor: string;
+  defaultMode: CardMode; primaryLinkPlatform: CardPrimaryLink | null; accentColor: string;
   sortOrder: number; updatedAt: string; dataWarnings: string[];
 };
 
@@ -59,7 +60,7 @@ export type SavedContact = {
 export type UpdateCardInput = {
   title?: string; fullName?: string; subtitle?: string | null; phone?: string | null;
   email?: string | null; websiteUrl?: string | null; socials?: SocialLink[];
-  defaultMode?: CardMode; primaryLinkPlatform?: SocialPlatform | null; accentColor?: string;
+  defaultMode?: CardMode; primaryLinkPlatform?: CardPrimaryLink | null; accentColor?: string;
 };
 
 export type VaultQrContent =

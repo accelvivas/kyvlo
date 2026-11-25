@@ -60,10 +60,10 @@ test('classifies password-bearing Wi-Fi, including escaped delimiters', () => {
 
 test('v1 upgrade adds the journal and preserves existing rows', async (t) => {
   const { sql, db } = await fixture(t);
-  sql.exec("DROP TABLE vault_secret_keys; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
+  sql.exec("DROP TABLE vault_secret_keys; ALTER TABLE my_cards DROP COLUMN primary_link_key; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
   await migrateDatabase(db);
   await migrateDatabase(db);
-  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 3);
   assert.equal(sql.prepare('SELECT title FROM my_cards WHERE sort_order = 0').get().title, 'Keep');
   assert.equal(sql.prepare('SELECT count(*) AS total FROM vault_secret_keys').get().total, 0);
 });

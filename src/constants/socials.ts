@@ -28,6 +28,11 @@ const HANDLES = {
   steam: /^[a-z0-9_-]{2,32}$/i,
 } satisfies Record<SocialPreset, RegExp>;
 
+export function isDiscordUserId(value: unknown): value is string {
+  return typeof value === 'string' && /^[1-9][0-9]{16,19}$/.test(value) &&
+    (value.length < 20 || value <= '18446744073709551615');
+}
+
 export function normalizeSocial(input: SocialInput): ProtocolResult<NormalizedSocial> {
   const { platform } = input;
   if (!Object.hasOwn(SOCIAL_URL_PRESETS, platform)) return failure('UNSUPPORTED', 'This social platform is unsupported.', 'platform');
@@ -41,7 +46,7 @@ export function normalizeSocial(input: SocialInput): ProtocolResult<NormalizedSo
   if (platform === 'discord') {
     const id = input.numericUserId;
     if (id === undefined || id === '') return valid({ platform, handle });
-    if (!/^[1-9][0-9]{16,19}$/.test(id) || (id.length === 20 && id > '18446744073709551615')) {
+    if (!isDiscordUserId(id)) {
       return failure('MALFORMED', 'Enter a valid numeric Discord user ID.', 'numericUserId');
     }
     return valid({ platform, handle, numericUserId: id, url: SOCIAL_URL_PRESETS.discord + encodeURIComponent(id) });

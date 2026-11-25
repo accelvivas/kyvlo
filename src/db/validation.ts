@@ -1,4 +1,5 @@
 import { RepositoryError } from './client';
+import { isDiscordUserId } from '../constants/socials';
 import { CARD_MODES, PERSONAS, QR_CATEGORIES, RELATIONSHIP_TAGS, RENDER_TYPES, SOCIAL_PLATFORMS } from '../types/models';
 import type { CardMode, Persona, QrCategory, RelationshipTag, RenderType, SocialLink, SocialPlatform } from '../types/models';
 
@@ -75,13 +76,22 @@ export const storedCardMode = (value: unknown): CardMode => storedMember(value, 
 export const storedRelationshipTag = (value: unknown): RelationshipTag => storedMember(value, RELATIONSHIP_TAGS, 'category_tag');
 export const storedSocialPlatform = (value: unknown): SocialPlatform => storedMember(value, SOCIAL_PLATFORMS, 'primary_link_platform');
 
+function readSocial(item: unknown): SocialLink {
+  if (typeof item !== 'object' || item === null) throw new RepositoryError('invalid_input', 'Invalid social item.');
+  const record = item as Record<string, unknown>;
+  const platform = socialPlatform(record.platform);
+  const value = text(record.value, 'social value', 2048);
+  const id = record.numericUserId;
+  if (id === undefined) return { platform, value };
+  if (platform !== 'discord' || !isDiscordUserId(id)) {
+    throw new RepositoryError('invalid_input', 'Invalid Discord user ID.');
+  }
+  return { platform, value, numericUserId: id };
+}
+
 export function serializeSocials(value: SocialLink[]): string {
   if (!Array.isArray(value)) throw new RepositoryError('invalid_input', 'socials must be an array.');
-  const normalized = value.map((item) => ({
-    platform: socialPlatform(item?.platform),
-    value: text(item?.value, 'social value', 2048),
-  }));
-  return JSON.stringify(normalized);
+  return JSON.stringify(value.map(readSocial));
 }
 
 export function parseSocials(value: string | null): { socials: SocialLink[] | null; warning: boolean } {
@@ -89,11 +99,7 @@ export function parseSocials(value: string | null): { socials: SocialLink[] | nu
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return { socials: [], warning: true };
-    const socials = parsed.map((item) => {
-      if (typeof item !== 'object' || item === null) throw new Error('Invalid social item');
-      const record = item as Record<string, unknown>;
-      return { platform: socialPlatform(record.platform), value: text(record.value, 'social value', 2048) };
-    });
+    const socials = parsed.map(readSocial);
     return { socials, warning: false };
   } catch {
     return { socials: [], warning: true };

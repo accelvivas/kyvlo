@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Persona } from '@/types/models';
 
 export const DATABASE_NAME = 'kyvlo.db';
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 
 export type RepositoryErrorCode = 'invalid_input' | 'not_found' | 'conflict' | 'data_corruption' | 'database';
 
@@ -15,9 +15,9 @@ export class RepositoryError extends Error {
 }
 
 const personaSeeds: readonly { id: string; persona: Persona; sortOrder: number; accent: string }[] = [
-  { id: 'card-professional', persona: 'professional', sortOrder: 0, accent: '#4B8DFF' },
-  { id: 'card-social', persona: 'social', sortOrder: 1, accent: '#A77BF3' },
-  { id: 'card-gaming', persona: 'gaming', sortOrder: 2, accent: '#36B58A' },
+  { id: 'card-professional', persona: 'professional', sortOrder: 0, accent: '#418BFF' },
+  { id: 'card-social', persona: 'social', sortOrder: 1, accent: '#C65D9E' },
+  { id: 'card-gaming', persona: 'gaming', sortOrder: 2, accent: '#9675DF' },
 ];
 
 const schemaV1 = `
@@ -100,6 +100,15 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS vault_secret_keys (key TEXT PRIMARY KEY NOT NULL);
         PRAGMA user_version = 2;
+      `);
+    }
+    if (currentVersion < 3) {
+      await db.execAsync(`
+        ALTER TABLE my_cards ADD COLUMN primary_link_key TEXT DEFAULT NULL
+          CHECK (primary_link_key IS NULL OR primary_link_key IN
+            ('portfolio', 'linkedin', 'instagram', 'facebook', 'x', 'tiktok', 'youtube', 'github', 'discord', 'twitch', 'other', 'messenger', 'steam'));
+        UPDATE my_cards SET primary_link_key = primary_link_platform WHERE primary_link_platform IS NOT NULL;
+        PRAGMA user_version = 3;
       `);
     }
   });
