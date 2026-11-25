@@ -10,6 +10,7 @@ export const theme = {
     text: '#F8FAFC',
     textMuted: '#A7B0BD',
     accent: primaryAction,
+    focus: '#83B5FF',
     brandMark: white,
     qrSurface: white,
     qrInk: '#000000',
@@ -43,4 +44,6 @@ export const theme = {
     inputHeight: 48,
     inputPadding: 12,
   },
+  camera: { dark: '#080A0E', bright: '#F8FAFC', guide: '#667487' },
+  qr: { quietZoneModules: 4 },
 } as const;

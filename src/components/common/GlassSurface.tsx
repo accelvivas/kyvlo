@@ -16,6 +16,7 @@ type GlassSurfaceProps = {
   radius?: number;
   active?: boolean;
   blurEnabled?: boolean;
+  variant?: 'quiet' | 'floating' | 'modal';
 };
 
 export function GlassSurface({
@@ -24,16 +25,18 @@ export function GlassSurface({
   style,
   intensity = 'regular',
   material = 'primary',
-  radius = theme.glass.floatingRadius,
+  radius,
   active = false,
-  blurEnabled = true,
+  variant = 'floating',
+  blurEnabled = variant === 'floating',
 }: GlassSurfaceProps) {
+  const corner = radius ?? (variant === 'floating' ? theme.glass.floatingRadius : theme.radius.lg);
   const blur = blurEnabled && (Platform.OS === 'ios' || (supportsAndroidGlass && target != null));
   const tint = material === 'primary' ? theme.glass.primaryTint : theme.glass.secondaryTint;
   const fallback = material === 'primary' ? theme.colors.surface : theme.colors.surfaceRaised;
 
   return (
-    <View style={[styles.clip, { borderRadius: radius }, style]}>
+    <View style={[styles.clip, { borderRadius: corner }, style]}>
       <View
         pointerEvents="none"
         accessibilityElementsHidden
@@ -42,7 +45,7 @@ export function GlassSurface({
       >
         {blur && (
           <BlurView
-            style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
+            style={[StyleSheet.absoluteFill, { borderRadius: corner }]}
             tint="dark"
             intensity={theme.glass.intensity[intensity]}
             blurTarget={target ?? undefined}
@@ -54,7 +57,7 @@ export function GlassSurface({
             StyleSheet.absoluteFill,
             styles.finish,
             {
-              borderRadius: radius,
+              borderRadius: corner,
               backgroundColor: blur ? tint : fallback,
               borderColor: active ? theme.glass.activeBorder : theme.glass.border,
             },

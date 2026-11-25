@@ -28,19 +28,20 @@ export default function TabsLayout() {
   return (
     <GlassTabContext.Provider value={glassTab}>
       <Tabs
-        screenOptions={{
+        screenOptions={({ route }) => ({
           headerShown: false,
           tabBarLabelPosition: 'below-icon',
           tabBarAllowFontScaling: true,
           tabBarActiveTintColor: theme.colors.accent,
           tabBarInactiveTintColor: theme.colors.textMuted,
           tabBarStyle: [styles.bar, { height: barHeight, bottom: bottomOffset }],
-          tabBarBackground: () => <GlassSurface style={StyleSheet.absoluteFill} target={target} />,
+          tabBarBackground: () => <GlassSurface style={StyleSheet.absoluteFill} target={target}
+            blurEnabled={route.name !== 'scan'} />,
           tabBarItemStyle: styles.item,
           tabBarLabel: ({ color, children }) => (
             <Text style={[styles.label, { color }]}>{children}</Text>
           ),
-        }}
+        })}
       >
         <Tabs.Screen name="index" options={{ title: 'My Cards', tabBarAccessibilityLabel: 'My Cards', tabBarIcon: renderIcon('cards') }} />
         <Tabs.Screen name="vault" options={{ title: 'QR Vault', tabBarAccessibilityLabel: 'QR Vault', tabBarIcon: renderIcon('vault') }} />

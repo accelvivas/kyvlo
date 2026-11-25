@@ -15,12 +15,20 @@ const { serializeVCard, parseVCard, VCARD_EXPORT_BYTE_LIMIT } = require('../src/
 const { serializeWifiQr, parseWifiQr, isPasswordWifi } = require('../src/utils/wifiQr.ts');
 const { validateExternalUrl } = require('../src/utils/urlSecurity.ts');
 const { classifyQr } = require('../src/utils/qrClassifier.ts');
+const { routeId } = require('../src/utils/routeId.ts');
 const { normalizeSocial } = require('../src/constants/socials.ts');
 
 function value(result) {
   assert.equal(result.status, 'VALID', result.message);
   return result.value;
 }
+
+test('dynamic route IDs accept local record keys and reject missing, repeated or malformed parameters', () => {
+  for (const id of ['card-professional', 'vault-a_1', 'contact:local.1']) assert.equal(routeId(id), id);
+  for (const id of [undefined, null, '', '.', '..', 12, ['card-social'], 'card/social', 'card%2Fsocial', 'card social', 'a'.repeat(129)]) {
+    assert.equal(routeId(id), null);
+  }
+});
 
 test('vCard 3.0 escapes Unicode text and injection, unfolds at 75 UTF-8 octets and preserves contact fields', () => {
   const given = 'Ána 😀';
