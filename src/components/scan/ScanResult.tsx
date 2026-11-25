@@ -4,9 +4,13 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { GlassAction } from '@/components/common/GlassAction';
+import { ContactEditor } from '@/components/contacts/ContactEditor';
 import { theme } from '@/constants/theme';
+import { createContactsRepository } from '@/db/contactsRepo';
 import { createMobileVaultRepository } from '@/db/mobileVault';
 import { VaultError } from '@/db/vaultSecrets';
+import { confirmCardSave } from '@/utils/cardHaptics';
+import { contactFromVCard } from '@/utils/contactWallet';
 import type { QrContent } from '@/utils/qrClassifier';
 import type { ProtocolResult } from '@/utils/protocolResult';
 import { scanDisplayText } from '@/utils/scanSession';
@@ -34,19 +38,26 @@ export function ScanResult({ result, isCurrent, onClose, onScanAgain }: ReviewPr
     return <SafeLinkModal destination={value.destination} isCurrent={isCurrent} onClose={onClose} onScanAgain={onScanAgain} />;
   }
   if (value.kind === 'VCARD') {
-    const { contact } = value;
-    return (
-      <ScanReviewSheet title="Review contact" onClose={onClose} onScanAgain={onScanAgain}>
-        <Text style={styles.value}>{scanDisplayText(contact.fullName)}</Text>
-        {contact.phones?.map((phone, index) => <Text key={'phone-' + index} style={styles.detail}>Phone · {scanDisplayText(phone)}</Text>)}
-        {contact.emails?.map((email, index) => <Text key={'email-' + index} style={styles.detail}>Email · {scanDisplayText(email)}</Text>)}
-        {contact.urls?.map((url, index) => <Text key={'url-' + index} style={styles.detail}>Website · {scanDisplayText(url)}</Text>)}
-        {contact.note && <Text style={styles.detail}>{scanDisplayText(contact.note)}</Text>}
-        <Text style={styles.detail}>This contact has not been saved.</Text>
-      </ScanReviewSheet>
-    );
+    return <ScannedContactReview value={value} isCurrent={isCurrent} onClose={onClose} onScanAgain={onScanAgain} />;
   }
   return <VaultableReview value={value} isCurrent={isCurrent} onClose={onClose} onScanAgain={onScanAgain} />;
+}
+
+function ScannedContactReview({ value, isCurrent, onClose, onScanAgain }: Omit<ReviewProps, 'result'> & {
+  value: Extract<QrContent, { kind: 'VCARD' }>;
+}) {
+  const db = useSQLiteContext();
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [initial] = useState(() => contactFromVCard(value.contact));
+  return (
+    <ScanReviewSheet title={saved ? 'Contact saved' : 'Review contact'} onClose={onClose} onScanAgain={onScanAgain} busy={busy}>
+      {saved ? <Text accessibilityLiveRegion="polite" style={styles.detail}>You can find this contact in your Kyvlo wallet.</Text> :
+        <ContactEditor initial={initial} isCurrent={isCurrent} onDraftState={({ busy }) => setBusy(busy)}
+          save={(input, allowDuplicate) => createContactsRepository(db).create(input, allowDuplicate)}
+          onSaved={() => { setSaved(true); setBusy(false); confirmCardSave(); }} />}
+    </ScanReviewSheet>
+  );
 }
 
 function VaultableReview({ value, isCurrent, onClose, onScanAgain }: Omit<ReviewProps, 'result'> & {

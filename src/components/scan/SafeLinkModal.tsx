@@ -9,7 +9,7 @@ import type { LinkDestination } from '@/utils/urlSecurity';
 import { ScanReviewSheet } from './ScanReviewSheet';
 
 export function SafeLinkModal({ destination, isCurrent, onClose, onScanAgain }: {
-  destination: LinkDestination; isCurrent: () => boolean; onClose: () => void; onScanAgain: () => void;
+  destination: LinkDestination; isCurrent: () => boolean; onClose: () => void; onScanAgain?: () => void;
 }) {
   const [opening, setOpening] = useState(false);
   const [notice, setNotice] = useState<string>();
