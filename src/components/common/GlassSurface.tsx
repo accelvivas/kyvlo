@@ -1,0 +1,72 @@
+import { BlurView } from 'expo-blur';
+import type { ComponentRef, ReactNode, RefObject } from 'react';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { theme } from '@/constants/theme';
+
+export const supportsAndroidGlass = Platform.OS === 'android' && Number(Platform.Version) >= 31;
+export type GlassTarget = RefObject<ComponentRef<typeof View> | null>;
+
+type GlassSurfaceProps = {
+  children?: ReactNode;
+  target?: GlassTarget | null;
+  style?: StyleProp<ViewStyle>;
+  intensity?: keyof typeof theme.glass.intensity;
+  material?: 'primary' | 'secondary';
+  radius?: number;
+  active?: boolean;
+  blurEnabled?: boolean;
+};
+
+export function GlassSurface({
+  children,
+  target,
+  style,
+  intensity = 'regular',
+  material = 'primary',
+  radius = theme.glass.floatingRadius,
+  active = false,
+  blurEnabled = true,
+}: GlassSurfaceProps) {
+  const blur = blurEnabled && (Platform.OS === 'ios' || (supportsAndroidGlass && target != null));
+  const tint = material === 'primary' ? theme.glass.primaryTint : theme.glass.secondaryTint;
+  const fallback = material === 'primary' ? theme.colors.surface : theme.colors.surfaceRaised;
+
+  return (
+    <View style={[styles.clip, { borderRadius: radius }, style]}>
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={StyleSheet.absoluteFill}
+      >
+        {blur && (
+          <BlurView
+            style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
+            tint="dark"
+            intensity={theme.glass.intensity[intensity]}
+            blurTarget={target ?? undefined}
+            blurMethod={supportsAndroidGlass ? 'dimezisBlurViewSdk31Plus' : undefined}
+          />
+        )}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.finish,
+            {
+              borderRadius: radius,
+              backgroundColor: blur ? tint : fallback,
+              borderColor: active ? theme.glass.activeBorder : theme.glass.border,
+            },
+          ]}
+        />
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
+  finish: { borderWidth: theme.border.width },
+});

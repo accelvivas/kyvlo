@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { theme } from '@/constants/theme';
+
+import { GlassTabContext, GlassTabScene } from './GlassTabScene';
 
 type Props = {
   title: string;
@@ -15,10 +17,17 @@ const logo = require('../../../assets/images/KYVLO LOGO.png');
 
 export function PlaceholderScreen({ title, description, variant = 'detail', children }: Props) {
   const isTab = variant !== 'detail';
+  const glassTab = useContext(GlassTabContext);
 
-  return (
+  const screen = (
     <SafeAreaView style={styles.safeArea} edges={isTab ? ['top', 'left', 'right'] : ['bottom', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          isTab && glassTab && { paddingBottom: glassTab.bottomInset + theme.spacing.lg },
+        ]}
+        scrollIndicatorInsets={isTab && glassTab ? { bottom: glassTab.bottomInset } : undefined}
+      >
         <View style={styles.content}>
           {variant === 'brandedTab' && (
             <View style={styles.masthead}>
@@ -37,6 +46,10 @@ export function PlaceholderScreen({ title, description, variant = 'detail', chil
       </ScrollView>
     </SafeAreaView>
   );
+
+  return isTab && glassTab ? (
+    <GlassTabScene registerTarget={glassTab.registerTarget}>{screen}</GlassTabScene>
+  ) : screen;
 }
 
 const styles = StyleSheet.create({

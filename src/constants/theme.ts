@@ -15,6 +15,15 @@ export const theme = {
     qrInk: '#000000',
     persona: { professional: primaryAction, social: '#C65D9E', gaming: '#9675DF' },
   },
+  glass: {
+    primaryTint: 'rgba(22, 26, 34, 0.62)',
+    secondaryTint: 'rgba(255, 255, 255, 0.05)',
+    border: 'rgba(255, 255, 255, 0.12)',
+    highlight: 'rgba(255, 255, 255, 0.08)',
+    activeBorder: 'rgba(65, 139, 255, 0.45)',
+    intensity: { soft: 18, regular: 24, strong: 30 },
+    floatingRadius: 16,
+  },
   typography: {
     largeTitle: { fontSize: 28, fontWeight: '700' },
     title: { fontSize: 24, fontWeight: '600' },
