@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,12 +16,14 @@ require.extensions['.ts'] = (module, filename) => {
 
 const { migrateDatabase } = require('../src/db/client.ts');
 const { createVaultRepository } = require('../src/db/vaultRepo.ts');
-const { isPasswordWifi } = require('../src/db/vaultSecrets.ts');
+const { isPasswordWifi, VaultError } = require('../src/db/vaultSecrets.ts');
+const { decodedGalleryQr, prepareVaultDraft } = require('../src/utils/vaultDraft.ts');
+const { partitionVaultRows } = require('../src/utils/vaultPolicy.ts');
 
 const sample = String.raw` WIFI:T:WPA;S:Test\;Network;P:demo\;value;;`;
 const input = { renderType: 'vector', category: 'wifi', title: sample, payload: sample, isSensitive: false };
 
-async function fixture(t, filename = ':memory:') {
+async function fixture(t, filename = ':memory:', storage) {
   const sql = new DatabaseSync(filename);
   t.after(() => { if (sql.isOpen) sql.close(); });
   const db = {
@@ -30,7 +33,9 @@ async function fixture(t, filename = ':memory:') {
       try { await work(); sql.exec('COMMIT'); } catch (error) { sql.exec('ROLLBACK'); throw error; }
     },
     async runAsync(query, args) { return sql.prepare(query).run(...(Array.isArray(args) ? args : [args])); },
-    async getFirstAsync(query, ...args) { return sql.prepare(query).get(...args) ?? null; },
+    async getFirstAsync(query, ...args) {
+      return sql.prepare(query).get(...(Array.isArray(args[0]) ? args[0] : args)) ?? null;
+    },
     async getAllAsync(query, args = []) { return sql.prepare(query).all(...(Array.isArray(args) ? args : [args])); },
   };
   await migrateDatabase(db);
@@ -46,10 +51,161 @@ async function fixture(t, filename = ':memory:') {
     onAppState(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   };
   return {
-    sql, db, values, security, repo: createVaultRepository(db, security),
+    sql, db, values, security, repo: createVaultRepository(db, security, storage),
     transition(next) { state = next; listeners.forEach((listener) => listener(next)); },
   };
 }
+
+const publicText = (value) => ({ renderType: 'vector', title: 'Public QR', category: 'other', payload: value });
+const image = { renderType: 'image', category: 'loyalty', title: 'Public original', sourceUri: 'file:///picker/screenshot.png', publicConfirmed: true };
+
+function mockStorage() {
+  const files = new Set();
+  const calls = [];
+  const flags = { removeFails: false, lowDisk: false, copyFails: false, inspectError: null };
+  return {
+    files, calls, flags,
+    async digest(value) {
+      calls.push('digest');
+      return createHash('sha256').update(value).digest('hex');
+    },
+    storageFiles: {
+      async plan(_source, id) {
+        calls.push('plan');
+        if (flags.inspectError) throw new VaultError(flags.inspectError, 'Invalid image fixture.');
+        const uri = 'file:///documents/kyvlo-vault-images/' + id + '.png';
+        return {
+          uri,
+          async fingerprint() { return 'same-test-image'; },
+          async copy() {
+            if (flags.lowDisk) throw new VaultError('disk_space', 'Insufficient test space.');
+            files.add(uri);
+            if (flags.copyFails) throw new Error('Partial copy');
+          },
+        };
+      },
+      async remove(uri) {
+        if (flags.removeFails) throw new Error('Test removal error');
+        files.delete(uri);
+      },
+    },
+  };
+}
+
+test('Wi-Fi, text and gallery form contracts handle protected, empty and ambiguous inputs', () => {
+  const base = { title: 'Test', category: 'other', protected: false };
+  const protectedWifi = prepareVaultDraft({ ...base, content: {
+    kind: 'wifi', network: { ssid: 'Cafe;Guest', security: 'WPA2', password: 'test', hidden: true },
+  } });
+  assert.equal(protectedWifi.status, 'VALID');
+  assert.equal(protectedWifi.value.category, 'wifi');
+  assert.equal(protectedWifi.value.isSensitive, true);
+  assert.equal(prepareVaultDraft({ ...base, content: { kind: 'wifi', network: { ssid: 'Open', security: 'nopass' } } }).value.isSensitive, false);
+  assert.equal(prepareVaultDraft({ ...base, content: { kind: 'text', payload: '' } }).field, 'payload');
+  assert.equal(prepareVaultDraft({ ...base, content: { kind: 'text', payload: '😀'.repeat(260) } }).status, 'OVER_LIMIT');
+  assert.equal(decodedGalleryQr([]).kind, 'none');
+  assert.equal(decodedGalleryQr([{ type: 'qr', data: 'one' }]).kind, 'one');
+  assert.equal(decodedGalleryQr([{ type: 'qr', data: 'one' }, { type: 'qr', data: 'two' }]).kind, 'multiple');
+  const gallery = { kind: 'gallery', choice: { kind: 'none', uri: image.sourceUri }, mode: 'image', publicConfirmed: false };
+  assert.equal(prepareVaultDraft({ ...base, content: gallery }).status, 'EMPTY');
+  assert.equal(prepareVaultDraft({ ...base, content: { ...gallery, publicConfirmed: true } }).status, 'VALID');
+  assert.equal(prepareVaultDraft({ ...base, category: 'payment', content: { ...gallery, publicConfirmed: true } }).status, 'DANGEROUS');
+  assert.equal(prepareVaultDraft({ ...base, category: 'payment', content: { ...gallery, publicConfirmed: true,
+    choice: { ...gallery.choice, kind: 'one', payload: 'https://merchant.example/pay' } } }).status, 'VALID');
+  assert.equal(prepareVaultDraft({ ...base, content: { ...gallery, publicConfirmed: true,
+    choice: { ...gallery.choice, kind: 'one', payload: sample } } }).status, 'DANGEROUS');
+});
+
+test('pinning is capped during rapid writes and persists across restart without stale references', async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kyvlo-vault-pins-'));
+  const filename = path.join(folder, 'pins.db');
+  const first = await fixture(t, filename);
+  const rows = await Promise.all(Array.from({ length: 4 }, (_, i) => first.repo.create(publicText('pin-test-' + i))));
+  const settled = await Promise.allSettled(rows.map(({ id }) => first.repo.updatePin(id, true)));
+  assert.equal(settled.filter(({ status }) => status === 'fulfilled').length, 3);
+  assert.equal(settled[3].reason.code, 'pin_limit');
+  assert.equal(settled[3].reason.message, 'You can pin up to 3 codes.');
+  assert.throws(() => first.sql.prepare('UPDATE vault_qrs SET is_pinned = 1 WHERE id = ?').run(rows[3].id), /vault_pin_limit/);
+  await assert.rejects(first.repo.create({ ...publicText('create pinned'), isPinned: true }), { code: 'pin_limit' });
+  await first.repo.updatePin(rows[0].id, false);
+  await first.repo.updatePin(rows[3].id, true);
+  await first.repo.delete(rows[1].id);
+  first.sql.close();
+  const second = await fixture(t, filename);
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const ordered = await second.repo.list();
+  assert.deepEqual(ordered.map(({ isPinned }) => isPinned), [true, true, false]);
+  assert.equal(ordered.some(({ id }) => id === rows[1].id), false);
+});
+
+test('list partitioning handles 0, 1, 15 and 150 records without repeating pinned shortcuts', () => {
+  for (const count of [0, 1, 15, 150]) {
+    const rows = Array.from({ length: count }, (_, index) => ({
+      id: 'row-' + index, isPinned: index < 4, category: index % 2 ? 'wifi' : 'other',
+    }));
+    const all = partitionVaultRows(rows, 'all');
+    assert.equal(all.pinned.length, Math.min(3, count));
+    assert.equal(all.items.length + all.pinned.length, count);
+    const wifi = partitionVaultRows(rows, 'wifi');
+    assert.deepEqual(wifi.pinned, all.pinned);
+    assert.ok(wifi.items.every(({ category, id }) => category === 'wifi' && !all.pinned.some((entry) => entry.id === id)));
+  }
+});
+
+test('public duplicates suggest an existing item and protected content has no fingerprint', async (t) => {
+  const adapter = mockStorage();
+  const { repo, sql } = await fixture(t, ':memory:', { digest: adapter.digest, files: adapter.storageFiles });
+  const saved = await repo.create(publicText('same public payload'));
+  await assert.rejects(repo.create({ ...publicText('same public payload'), title: 'Another name' }), { code: 'duplicate', itemId: saved.id });
+  const protectedItem = await repo.create(input);
+  const metadata = sql.prepare('SELECT title, public_fingerprint, image_uri FROM vault_qrs WHERE id = ?').get(protectedItem.id);
+  assert.equal(metadata.title, 'Protected QR');
+  assert.equal(metadata.public_fingerprint, null);
+  assert.equal(metadata.image_uri, null);
+  assert.equal(adapter.calls.filter((call) => call === 'digest').length, 2);
+});
+
+test('image rollback and deletion journal retry failures without touching protected originals', async (t) => {
+  const adapter = mockStorage();
+  const { repo, sql } = await fixture(t, ':memory:', { digest: adapter.digest, files: adapter.storageFiles });
+  const journalCount = () => sql.prepare('SELECT count(*) AS total FROM vault_image_files').get().total;
+  await assert.rejects(repo.create({ ...image, decodedPayload: sample }), { code: 'protected_image' });
+  await assert.rejects(repo.create({ ...image, publicConfirmed: false }), { code: 'protected_image' });
+  assert.deepEqual(adapter.calls, []);
+  for (const code of ['image_unavailable', 'image_too_large']) {
+    adapter.flags.inspectError = code;
+    await assert.rejects(repo.create(image), { code });
+    assert.equal(journalCount(), 0);
+  }
+  adapter.flags.inspectError = null;
+  adapter.flags.lowDisk = true;
+  await assert.rejects(repo.create(image), { code: 'disk_space' });
+  assert.equal(journalCount(), 0);
+  adapter.flags.lowDisk = false;
+  adapter.flags.copyFails = true;
+  await assert.rejects(repo.create(image), { code: 'storage' });
+  assert.equal(adapter.files.size, 0);
+  adapter.flags.copyFails = false;
+  sql.exec("CREATE TRIGGER deny_image BEFORE INSERT ON vault_qrs BEGIN SELECT RAISE(ABORT, 'fixture'); END");
+  await assert.rejects(repo.create(image), { code: 'database' });
+  assert.equal(adapter.files.size, 0);
+  assert.equal(journalCount(), 0);
+  sql.exec('DROP TRIGGER deny_image');
+  const saved = await repo.create(image);
+  assert.match(saved.imageUri, /^file:\/\/\/documents\/kyvlo-vault-images\//);
+  assert.equal(journalCount(), 1);
+  await assert.rejects(repo.create(image), { code: 'duplicate', itemId: saved.id });
+  assert.equal(await repo.cleanupOrphans(), 0);
+  assert.equal(adapter.files.size, 1);
+  adapter.flags.removeFails = true;
+  assert.equal((await repo.delete(saved.id)).cleanupPending, true);
+  assert.equal(await repo.get(saved.id), null);
+  assert.equal(await repo.cleanupOrphans(), 1);
+  adapter.flags.removeFails = false;
+  assert.equal(await repo.cleanupOrphans(), 0);
+  assert.equal(adapter.files.size, 0);
+  assert.equal(journalCount(), 0);
+});
 
 test('classifies password-bearing Wi-Fi, including escaped delimiters', () => {
   assert.ok(isPasswordWifi(sample));
@@ -60,10 +216,10 @@ test('classifies password-bearing Wi-Fi, including escaped delimiters', () => {
 
 test('v1 upgrade adds the journal and preserves existing rows', async (t) => {
   const { sql, db } = await fixture(t);
-  sql.exec("DROP TABLE vault_secret_keys; ALTER TABLE my_cards DROP COLUMN primary_link_key; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
+  sql.exec("DROP TABLE vault_secret_keys; DROP INDEX idx_vault_public_fingerprint; ALTER TABLE vault_qrs DROP COLUMN public_fingerprint; ALTER TABLE my_cards DROP COLUMN primary_link_key; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
   await migrateDatabase(db);
   await migrateDatabase(db);
-  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 4);
   assert.equal(sql.prepare('SELECT title FROM my_cards WHERE sort_order = 0').get().title, 'Keep');
   assert.equal(sql.prepare('SELECT count(*) AS total FROM vault_secret_keys').get().total, 0);
 });
@@ -110,7 +266,7 @@ test('denies cancelled authentication, background during unlock, and invalidated
 
 test('rejects protected images and keeps sensitivity on replacement', async (t) => {
   const { repo, values } = await fixture(t);
-  const image = { renderType: 'image', category: 'other', title: 'Private', imageUri: 'file:///fixture.png', decodedPayload: sample };
+  const image = { renderType: 'image', category: 'other', title: 'Private', sourceUri: 'file:///fixture.png', decodedPayload: sample, publicConfirmed: true };
   await assert.rejects(repo.create(image), { code: 'protected_image' });
   await assert.rejects(repo.create({ ...image, category: 'payment', decodedPayload: 'example' }), { code: 'protected_image' });
   const { id } = await repo.create({ ...input, payload: 'public QR' });

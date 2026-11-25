@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Persona } from '@/types/models';
 
 export const DATABASE_NAME = 'kyvlo.db';
-export const DATABASE_VERSION = 3;
+export const DATABASE_VERSION = 4;
 
 export type RepositoryErrorCode = 'invalid_input' | 'not_found' | 'conflict' | 'data_corruption' | 'database';
 
@@ -109,6 +109,25 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
             ('portfolio', 'linkedin', 'instagram', 'facebook', 'x', 'tiktok', 'youtube', 'github', 'discord', 'twitch', 'other', 'messenger', 'steam'));
         UPDATE my_cards SET primary_link_key = primary_link_platform WHERE primary_link_platform IS NOT NULL;
         PRAGMA user_version = 3;
+      `);
+    }
+    if (currentVersion < 4) {
+      await db.execAsync(`
+        ALTER TABLE vault_qrs ADD COLUMN public_fingerprint TEXT DEFAULT NULL
+          CHECK (is_sensitive = 0 OR public_fingerprint IS NULL);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_vault_public_fingerprint ON vault_qrs (public_fingerprint);
+        CREATE TABLE IF NOT EXISTS vault_image_files (uri TEXT PRIMARY KEY NOT NULL);
+        UPDATE vault_qrs SET is_pinned = 0 WHERE id IN (
+          SELECT id FROM vault_qrs WHERE is_pinned = 1 ORDER BY created_at DESC, id LIMIT -1 OFFSET 3
+        );
+        CREATE TRIGGER IF NOT EXISTS vault_pin_insert BEFORE INSERT ON vault_qrs
+          WHEN NEW.is_pinned = 1 AND (SELECT count(*) FROM vault_qrs WHERE is_pinned = 1) >= 3
+          BEGIN SELECT RAISE(ABORT, 'vault_pin_limit'); END;
+        CREATE TRIGGER IF NOT EXISTS vault_pin_update BEFORE UPDATE OF is_pinned ON vault_qrs
+          WHEN OLD.is_pinned = 0 AND NEW.is_pinned = 1
+          AND (SELECT count(*) FROM vault_qrs WHERE is_pinned = 1) >= 3
+          BEGIN SELECT RAISE(ABORT, 'vault_pin_limit'); END;
+        PRAGMA user_version = 4;
       `);
     }
   });

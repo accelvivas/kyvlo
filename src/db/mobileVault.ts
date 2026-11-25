@@ -1,8 +1,10 @@
 import * as LocalAuthentication from 'expo-local-authentication';
+import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { AppState } from 'react-native';
 
+import { vaultImageFiles } from '../utils/vaultImageFiles';
 import { createVaultRepository } from './vaultRepo';
 import type { VaultSecurity } from './vaultSecrets';
 
@@ -34,5 +36,8 @@ const security: VaultSecurity = {
 };
 
 export function createMobileVaultRepository(db: SQLiteDatabase) {
-  return createVaultRepository(db, security);
+  return createVaultRepository(db, security, {
+    digest: (value) => digestStringAsync(CryptoDigestAlgorithm.SHA256, value),
+    files: vaultImageFiles,
+  });
 }

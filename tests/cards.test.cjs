@@ -106,7 +106,7 @@ test('v2 migration preserves a legacy primary link and allows explicit clearing'
   const { db, sql, cards } = fixture();
   t.after(() => sql.close());
   await migrateDatabase(db);
-  sql.exec("ALTER TABLE my_cards DROP COLUMN primary_link_key; PRAGMA user_version = 2; UPDATE my_cards SET primary_link_platform = 'github' WHERE persona = 'professional'");
+  sql.exec("DROP INDEX idx_vault_public_fingerprint; ALTER TABLE vault_qrs DROP COLUMN public_fingerprint; ALTER TABLE my_cards DROP COLUMN primary_link_key; PRAGMA user_version = 2; UPDATE my_cards SET primary_link_platform = 'github' WHERE persona = 'professional'");
   await migrateDatabase(db);
   const card = await cards.getByPersona('professional');
   assert.equal(card.primaryLinkPlatform, 'github');

@@ -1,9 +1,10 @@
 export type VaultErrorCode =
   | 'invalid_input' | 'protected_image' | 'not_found' | 'database' | 'storage'
-  | 'cleanup_pending' | 'cancelled' | 'authentication_denied' | 'view_expired' | 'secret_unavailable';
+  | 'cleanup_pending' | 'cancelled' | 'authentication_denied' | 'view_expired' | 'secret_unavailable'
+  | 'pin_limit' | 'duplicate' | 'image_unavailable' | 'image_too_large' | 'disk_space';
 
 export class VaultError extends Error {
-  constructor(public readonly code: VaultErrorCode, message: string) {
+  constructor(public readonly code: VaultErrorCode, message: string, public readonly itemId?: string) {
     super(message);
     this.name = 'VaultError';
   }

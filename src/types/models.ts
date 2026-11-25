@@ -65,7 +65,7 @@ export type UpdateCardInput = {
 
 export type VaultQrContent =
   | { renderType: 'vector'; payload: string; isSensitive?: boolean }
-  | { renderType: 'image'; imageUri: string; decodedPayload: string; isSensitive?: boolean };
+  | { renderType: 'image'; sourceUri: string; decodedPayload?: string; publicConfirmed: boolean; isSensitive?: boolean };
 
 export type UpdateVaultQrInput = VaultQrContent & { title: string; category: QrCategory };
 export type CreateVaultQrInput = UpdateVaultQrInput & { isPinned?: boolean };
