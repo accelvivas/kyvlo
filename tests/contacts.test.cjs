@@ -56,6 +56,19 @@ test('v4 upgrade retains legacy data and backfills searchable Unicode and relati
   } finally { sql.close(); }
 });
 
+test('malformed stored social JSON does not expose raw values or hide the contact', async () => {
+  const { sql, db, repo } = fixture();
+  try {
+    await migrateDatabase(db);
+    const created = await repo.create({ fullName: 'Sanitized fixture' });
+    sql.prepare('UPDATE saved_contacts SET socials_json = ? WHERE id = ?').run('{"private":', created.id);
+    const contact = await repo.get(created.id);
+    assert.deepEqual(contact.socials, []);
+    assert.deepEqual(contact.dataWarnings, ['socials_json']);
+    assert.equal((await repo.directory('sanitized'))[0].id, created.id);
+  } finally { sql.close(); }
+});
+
 test('CRUD, literal LIKE search, tag filters, and close/reopen preserve notes and optional values', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kyvlo-contacts-'));
   const file = path.join(dir, 'db.sqlite');

@@ -1,6 +1,8 @@
 # Kyvlo
 
-Kyvlo is an offline-first digital business card and daily QR wallet. The project includes its Expo Router foundation and a versioned local SQLite data layer. It intentionally contains no camera, QR rendering, secret storage, account, analytics, or network-backed feature implementation.
+Kyvlo is an offline-first digital business card, QR scanner, and local contact and QR wallet.
+
+Kyvlo stores cards, saved contacts, and Vault metadata locally. SecureStore holds Vault QR payloads, and Kyvlo asks for device authentication to view protected items. Eligible public images are stored unencrypted after confirmation. Camera and gallery scanning happen locally. Confirmed links, contact exports, and clipboard copies hand selected information to the operating system. Kyvlo requires no account and includes no analytics. See the [security review](docs/security-review.md).
 
 ## Requirements
 
