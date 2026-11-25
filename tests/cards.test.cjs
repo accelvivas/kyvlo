@@ -22,6 +22,45 @@ const { migrateDatabase } = require('../src/db/client.ts');
 const { getCardLinks, getCardQr, makeCardDraft, orderPersonaCards, validateCardDraft } = require('../src/utils/cardIdentity.ts');
 const { parseVCard } = require('../src/utils/vcard.ts');
 const { theme } = require('../src/constants/theme.ts');
+const { qrModules, qrPixelSize } = require('../src/utils/qrModules.ts');
+
+test('filled QR runs decode with a white quiet zone and use whole physical pixels per module', () => {
+  for (const payload of ['https://example.com/profile', 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Fixture\r\nN:;Fixture;;;\r\nEND:VCARD']) {
+    const quiet = theme.qr.quietZoneModules;
+    const { path: filled, extent } = qrModules(payload, quiet);
+    const scale = 6;
+    const width = extent * scale;
+    const rgba = new Uint8ClampedArray(width * width * 4).fill(255);
+    for (const [, x, y, count] of filled.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+      assert.ok(+x >= quiet && +y >= quiet && +x + +count <= extent - quiet && +y < extent - quiet);
+      for (let row = +y * scale; row < (+y + 1) * scale; row++) {
+        for (let col = +x * scale; col < (+x + +count) * scale; col++) rgba.fill(0, (row * width + col) * 4, (row * width + col) * 4 + 3);
+      }
+    }
+    assert.equal(jsQR(rgba, width, width)?.data, payload);
+    for (const ratio of [1, 1.5, 2, 2.625, 3]) {
+      const size = qrPixelSize(289.5, ratio, extent);
+      const pixels = size * ratio / extent;
+      assert.ok(Math.abs(pixels - Math.round(pixels)) < 1e-6);
+      assert.ok(size <= 289.5);
+    }
+  }
+});
+const { personaSwipeDirection, wrapPersona } = require('../src/utils/personaDeck.ts');
+
+test('vertical persona gestures wrap and reject partial or reversing flicks', () => {
+  assert.equal(wrapPersona(-1, 3), 2);
+  assert.equal(wrapPersona(3, 3), 0);
+  assert.equal(personaSwipeDirection(-60, -100), 1);
+  assert.equal(personaSwipeDirection(60, 100), -1);
+  assert.equal(personaSwipeDirection(19, 600), -1);
+  assert.equal(personaSwipeDirection(-19, -600), 1);
+  assert.equal(personaSwipeDirection(19, -600), 0);
+  assert.equal(personaSwipeDirection(-10, -900), 0);
+  let index = 0;
+  for (let i = 0; i < 35; i++) index = wrapPersona(index + personaSwipeDirection(-70, -600), 3);
+  assert.equal(index, 2);
+});
 
 function fixture(file = ':memory:') {
   const sql = new DatabaseSync(file);

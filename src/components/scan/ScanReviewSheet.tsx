@@ -1,27 +1,50 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
-import { GlassAction } from '@/components/common/GlassAction';
+import { CardAction } from '@/components/cards/CardVisuals';
+import { GlassSurface } from '@/components/common/GlassSurface';
 import { theme } from '@/constants/theme';
 
-export function ScanReviewSheet({ title, children, onClose, onScanAgain, busy = false }: {
-  title: string; children: ReactNode; onClose: () => void; onScanAgain?: () => void; busy?: boolean;
+const icons = {
+  link: 'M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2m3 5a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2',
+  payment: 'M3 5h18v14H3zM3 10h18m-14 5h4',
+  wifi: 'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01',
+  contact: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2',
+  text: 'M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5',
+};
+const enter = FadeInDown.duration(190).reduceMotion(ReduceMotion.System);
+const sheetFinish = { tint: theme.cardDeck.frost, fallback: theme.colors.surface };
+
+export function ScanReviewSheet({ title, icon, children, onClose, onScanAgain, busy = false }: {
+  title: string; icon?: keyof typeof icons; children: ReactNode; onClose: () => void; onScanAgain?: () => void; busy?: boolean;
 }) {
   return (
-    <Modal visible animationType="none" presentationStyle="fullScreen" onRequestClose={() => { if (!busy) onClose(); }}>
+    <Modal visible transparent animationType="none" presentationStyle="overFullScreen" onRequestClose={() => { if (!busy) onClose(); }}>
       <SafeAreaView style={styles.page} accessibilityViewIsModal>
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            <View style={styles.content}>
-              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-              {children}
+          <Animated.View entering={enter} style={styles.container}>
+            <GlassSurface variant="modal" radius={26} blurEnabled intensity="soft" finish={sheetFinish} style={styles.sheet}>
+              <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.scroll}>
+                <View style={styles.content}>
+                  {icon && <View importantForAccessibility="no-hide-descendants" style={styles.icon}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24" aria-hidden>
+                      <Path d={icons[icon]} fill="none" stroke={theme.colors.focus} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
+                  </View>}
+                  <Text style={styles.eyebrow}>{onScanAgain ? 'SCAN RESULT' : 'EXTERNAL DESTINATION'}</Text>
+                  <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+                  {children}
+                </View>
+              </ScrollView>
               <View style={styles.actions}>
-                {onScanAgain && <GlassAction label="Scan Again" disabled={busy} onPress={onScanAgain} />}
-                <GlassAction label={onScanAgain ? 'Close review' : 'Cancel'} disabled={busy} onPress={onClose} />
+                {onScanAgain && <CardAction label="Scan Again" icon="qr" disabled={busy} onPress={onScanAgain} style={styles.action} />}
+                <CardAction label={onScanAgain ? 'Close review' : 'Cancel'} disabled={busy} onPress={onClose} style={styles.action} />
               </View>
-            </View>
-          </ScrollView>
+            </GlassSurface>
+          </Animated.View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
@@ -29,10 +52,17 @@ export function ScanReviewSheet({ title, children, onClose, onScanAgain, busy = 
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.colors.background },
-  fill: { flex: 1 },
-  scroll: { padding: theme.spacing.lg },
-  content: { width: '100%', maxWidth: 560, alignSelf: 'center', gap: theme.spacing.md },
-  title: { ...theme.typography.largeTitle, color: theme.colors.text },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginTop: theme.spacing.lg },
+  page: { flex: 1, backgroundColor: 'rgba(6,9,16,0.84)' },
+  fill: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.sm },
+  container: { maxHeight: '94%', width: '100%', maxWidth: 560, alignSelf: 'center', flexShrink: 1 },
+  sheet: { flexShrink: 1 },
+  scroll: { padding: theme.spacing.comfortable },
+  content: { gap: theme.spacing.compact },
+  eyebrow: { ...theme.typography.caption, color: theme.colors.focus, fontWeight: '700', letterSpacing: 1 },
+  title: { ...theme.typography.title, color: theme.colors.text },
+  icon: { alignSelf: 'flex-start', padding: theme.spacing.compact, borderRadius: theme.radius.lg,
+    backgroundColor: theme.glass.primaryTint, borderWidth: 1, borderColor: theme.glass.border },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, padding: theme.spacing.compact,
+    borderTopWidth: 1, borderTopColor: theme.glass.border },
+  action: { flexGrow: 1 },
 });

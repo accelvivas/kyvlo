@@ -17,6 +17,7 @@ type GlassSurfaceProps = {
   active?: boolean;
   blurEnabled?: boolean;
   variant?: 'quiet' | 'floating' | 'modal';
+  finish?: { tint: string; fallback: string };
 };
 
 export function GlassSurface({
@@ -28,6 +29,7 @@ export function GlassSurface({
   radius,
   active = false,
   variant = 'floating',
+  finish,
   blurEnabled = variant === 'floating',
 }: GlassSurfaceProps) {
   const corner = radius ?? (variant === 'floating' ? theme.glass.floatingRadius : theme.radius.lg);
@@ -58,7 +60,7 @@ export function GlassSurface({
             styles.finish,
             {
               borderRadius: corner,
-              backgroundColor: blur ? tint : fallback,
+              backgroundColor: blur ? finish?.tint ?? tint : finish?.fallback ?? fallback,
               borderColor: active ? theme.glass.activeBorder : theme.glass.border,
             },
           ]}

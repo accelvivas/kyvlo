@@ -14,26 +14,13 @@ import { VaultError } from '@/db/vaultSecrets';
 import { useForegroundRoute } from '@/hooks/useForegroundRoute';
 import { classifyQr } from '@/utils/qrClassifier';
 import { canMountScanner, createScanSession } from '@/utils/scanSession';
-import { pickVaultGalleryImage } from '@/utils/vaultGallery';
+import { scannedQrPayload } from '@/utils/scannedQrPayload';
+import { detectVaultGalleryImage, galleryDetectionMessage, pickVaultGalleryImage, waitForGalleryForeground, type GalleryImage } from '@/utils/vaultGallery';
 import { releaseVaultPickerImage } from '@/utils/vaultImageFiles';
 
 const qrOnly = { barcodeTypes: ['qr'] as ['qr'] };
 type Permission = Awaited<ReturnType<typeof Camera.getCameraPermissionsAsync>>;
 type Review = { ticket: number; result: ReturnType<typeof classifyQr> };
-
-// The system photo picker can resolve just before its Android activity returns focus.
-function waitForForeground() {
-  if (AppState.currentState === 'active') return Promise.resolve(true);
-  return new Promise<boolean>((resolve) => {
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') finish(true); });
-    const timeout = setTimeout(() => finish(false), 1500);
-    function finish(active: boolean) {
-      clearTimeout(timeout);
-      subscription.remove();
-      resolve(active);
-    }
-  });
-}
 
 export default function ScanScreen() {
   const [gate] = useState(createScanSession);
@@ -50,6 +37,7 @@ export default function ScanScreen() {
   const route = useRef(false);
   const permissionRevision = useRef(0);
   const busyPermission = useRef(false);
+  const galleryDecode = useRef<AbortController | null>(null);
   const foreground = useForegroundRoute();
   const tab = useContext(GlassTabContext);
   const { width, height } = useWindowDimensions();
@@ -79,6 +67,7 @@ export default function ScanScreen() {
     if (AppState.currentState === 'active') void refreshPermission();
     const state = AppState.addEventListener('change', (next) => {
       if (next === 'active') { void refreshPermission(); return; }
+      if (next === 'background') galleryDecode.current?.abort();
       permissionRevision.current++;
       setSession(gate.interrupt(true));
       setReview(null);
@@ -88,6 +77,7 @@ export default function ScanScreen() {
     });
     return () => {
       route.current = false;
+      galleryDecode.current?.abort();
       permissionRevision.current++;
       state.remove();
       setSession(gate.interrupt());
@@ -145,23 +135,34 @@ export default function ScanScreen() {
     setCameraReady(false);
     setTorch(false);
     setNotice(undefined);
+    let image: GalleryImage | null = null;
+    let controller: AbortController | undefined;
     try {
-      const picked = await pickVaultGalleryImage();
-      if (picked.kind === 'ready' && picked.choice.uri) releaseVaultPickerImage(picked.choice.uri);
-      const active = await waitForForeground() && stillActive();
-      const payload = active && picked.kind === 'ready' ? picked.choice.payload : undefined;
+      image = await pickVaultGalleryImage();
+      const active = image && await waitForGalleryForeground() && stillActive() &&
+        gate.current().phase === 'gallery' && gate.current().ticket === started.ticket;
+      controller = new AbortController();
+      if (active) galleryDecode.current = controller;
+      const result = active && image ? await detectVaultGalleryImage(image, controller.signal) : undefined;
+      const payload = stillActive() && !controller.signal.aborted && result?.kind === 'one' ? result.payload : undefined;
       const finished = gate.finishGallery(started.ticket, Boolean(payload));
       if (!finished) return;
       setSession(finished);
       if (payload) present(finished.ticket, payload);
-      else if (active && picked.kind === 'multiple') setNotice('Multiple QR codes found. Choose a photo with just one.');
-      else if (active && picked.kind === 'ready') setNotice('No QR code found. Try a photo where the code fills most of the image.');
+      else if (stillActive() && result && result.kind !== 'one' && result.kind !== 'cancelled') {
+        setNotice(result.kind === 'multiple' || result.kind === 'none'
+          ? 'Choose a photo with one clearly visible QR code, or crop it first.'
+          : galleryDetectionMessage(result));
+      }
     } catch (error) {
       const finished = gate.finishGallery(started.ticket, false);
       if (finished && route.current) {
         setSession(finished);
         setNotice(error instanceof VaultError ? error.message : 'Couldn’t read that image.');
       }
+    } finally {
+      if (galleryDecode.current === controller) galleryDecode.current = null;
+      if (image) releaseVaultPickerImage(image.uri);
     }
   }
 
@@ -195,7 +196,7 @@ export default function ScanScreen() {
           const accepted = gate.capture(session.ticket, stillActive());
           if (!accepted) return;
           setSession(accepted);
-          present(accepted.ticket, typeof event.data === 'string' ? event.data : '');
+          present(accepted.ticket, scannedQrPayload(event));
         }}
       />
       <SafeAreaView pointerEvents="box-none" edges={['top', 'left', 'right']}

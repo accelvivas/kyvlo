@@ -1,29 +1,40 @@
-import { Component, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import { Component, useMemo, useState, type ReactNode } from 'react';
+import { PixelRatio, StyleSheet, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 import { theme } from '@/constants/theme';
+import { qrModules, qrPixelSize } from '@/utils/qrModules';
 
 import { ScreenState } from './ScreenState';
 import { QRBrightnessGuard } from './QRBrightnessGuard';
 
 export function VectorQr({ value, label, boostBrightness = false }: { value: string; label: string; boostBrightness?: boolean }) {
   const [width, setWidth] = useState(0);
-  const size = Math.min(320, Math.floor(width));
-  // QR version 1 has 21 modules. This ratio reserves at least four modules at any density.
-  const quietZone = Math.ceil(size * theme.qr.quietZoneModules / 21);
-
   return (
     <View style={styles.frame} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
-      {size > 0 && (
+      {width > 0 && (
         <QRRenderBoundary>
-          <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.symbol}>
-            <QRCode value={value} size={size} quietZone={quietZone} ecl="M"
-              color={theme.colors.qrInk} backgroundColor={theme.colors.qrSurface} />
-          </View>
-          {boostBrightness && <QRBrightnessGuard />}
+          <QrSymbol value={value} label={label} width={width} boostBrightness={boostBrightness} />
         </QRRenderBoundary>
       )}
+    </View>
+  );
+}
+
+function QrSymbol({ value, label, width, boostBrightness }: {
+  value: string; label: string; width: number; boostBrightness: boolean;
+}) {
+  const { path, extent } = useMemo(() => qrModules(value, theme.qr.quietZoneModules), [value]);
+  const size = qrPixelSize(width, PixelRatio.get(), extent);
+  if (size === 0) return null;
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label}
+      style={[styles.symbol, { width: size, height: size }]}>
+      <Svg width={size} height={size} viewBox={'0 0 ' + extent + ' ' + extent} aria-hidden>
+        <Rect width={extent} height={extent} fill={theme.colors.qrSurface} />
+        <Path d={path} fill={theme.colors.qrInk} />
+      </Svg>
+      {boostBrightness && <QRBrightnessGuard />}
     </View>
   );
 }
@@ -39,6 +50,9 @@ class QRRenderBoundary extends Component<{ children: ReactNode }, { failed: bool
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%', maxWidth: 320, alignSelf: 'center', alignItems: 'center' },
+  // Reserve the full stage before measuring the symbol. Native SVG measurement
+  // must never decide where the next screen section starts.
+  frame: { width: '100%', maxWidth: 348, aspectRatio: 1, flexShrink: 0, alignSelf: 'center',
+    alignItems: 'center', justifyContent: 'center' },
   symbol: { backgroundColor: theme.colors.qrSurface },
 });

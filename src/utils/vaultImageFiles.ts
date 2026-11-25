@@ -50,6 +50,26 @@ export async function inspectVaultImage(uri: string, dimensions?: { width: numbe
   }
 }
 
+export async function inspectVaultPickerImage(uri: string, width: number, height: number) {
+  if (!uri.startsWith('file://') || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
+    throw new VaultError('image_unavailable', 'The selected image could not be opened. Choose another photo.');
+  }
+  try {
+    const file = new File(uri);
+    if (!file.exists || file.size <= 0) throw imageError();
+    if (file.size > VAULT_IMAGE_BYTES || width * height > VAULT_IMAGE_PIXELS) throw limitError();
+    const handle = file.open();
+    try {
+      const header = await handle.readBytes(16);
+      try { extension(header); return true; }
+      catch { return false; } // Other formats can be decoded, but cannot be preserved by the vault.
+    } finally { handle.close(); }
+  } catch (error) {
+    if (error instanceof VaultError && error.code === 'image_too_large') throw error;
+    throw new VaultError('image_unavailable', 'The selected image could not be opened. Choose another photo.');
+  }
+}
+
 export function releaseVaultPickerImage(uri: string) {
   try {
     // Only remove generated picker copies under this app's cache, never a gallery source.
@@ -58,6 +78,17 @@ export function releaseVaultPickerImage(uri: string) {
     if (file.exists) file.delete();
   } catch {
     // The OS owns cache eviction. A denied cleanup never permits a copy to documents.
+  }
+}
+
+export function releaseGalleryProcessingImage(uri: string) {
+  try {
+    const prefix = new Directory(Paths.cache, 'ImageManipulator').uri.replace(/\/$/, '') + '/';
+    if (!uri.startsWith(prefix) || !/^[a-f0-9-]+\.png$/i.test(uri.slice(prefix.length))) return;
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // Cache cleanup is best-effort if the filesystem is no longer available.
   }
 }
 

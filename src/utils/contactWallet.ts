@@ -1,7 +1,7 @@
 import type { CreateContactRecord } from 'expo-contacts';
 
 import { normalizeSocial, SOCIAL_URL_PRESETS, type SocialPreset } from '../constants/socials';
-import type { CreateContactInput, SavedContact, SocialLink } from '../types/models';
+import type { CreateContactInput, SocialLink } from '../types/models';
 import { containsWifiSecret } from './contactSearch';
 import { CONTROL } from './protocolResult';
 import { validateExternalUrl } from './urlSecurity';
@@ -131,11 +131,11 @@ export function contactInitials(fullName: string) {
   return fullName.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] ?? '').join('').toUpperCase() || '?';
 }
 
-export function nativeContactData(contact: SavedContact): CreateContactRecord {
+export function nativeContactData(contact: CreateContactInput): CreateContactRecord {
   const name = contact.vcardDetails?.name;
   const phones = [...new Set([contact.phone, ...contact.vcardDetails?.phones ?? []])];
   const emails = [...new Set([contact.email, ...contact.vcardDetails?.emails ?? []])];
-  const safeSocials = contactSocialActions(contact.socials);
+  const safeSocials = contactSocialActions(contact.socials ?? null);
   const urls = [...new Set([
     webContactLink(contact.primaryUrl)?.href,
     ...(contact.vcardDetails?.urls ?? []).map((url) => webContactLink(url)?.href),
@@ -151,7 +151,7 @@ export function nativeContactData(contact: SavedContact): CreateContactRecord {
   };
 }
 
-export async function exportContact(contact: SavedContact, open?: (value: CreateContactRecord) => Promise<boolean>) {
+export async function exportContact(contact: CreateContactInput, open?: (value: CreateContactRecord) => Promise<boolean>) {
   if (!open) return 'unavailable';
   try {
     return await open(nativeContactData(contact)) ? 'created' : 'canceled';

@@ -1,9 +1,12 @@
 import { useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { GlassAction } from '@/components/common/GlassAction';
+import { CardAction } from '@/components/cards/CardVisuals';
+import { GlassSurface } from '@/components/common/GlassSurface';
+import { QRBadge, QRHeading, QRPresentation } from '@/components/common/QRPresentation';
 import { leaveRoute } from '@/components/common/RecordShell';
 import { Screen } from '@/components/common/Screen';
 import { ScreenState } from '@/components/common/ScreenState';
@@ -21,6 +24,7 @@ import { routeId } from '@/utils/routeId';
 import { utf8Bytes } from '@/utils/protocolResult';
 import { resolveVaultImage } from '@/utils/vaultImageFiles';
 import { VAULT_CATEGORIES, VAULT_QR_BYTES } from '@/utils/vaultPolicy';
+import { confirmCardSave } from '@/utils/cardHaptics';
 
 export default function VaultItemScreen() {
   const id = routeId(useLocalSearchParams<{ id?: string | string[] }>().id);
@@ -65,7 +69,7 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
     lock.current = true;
     setOperation('pin');
     setNotice(undefined);
-    try { onPin(await repo.updatePin(item.id, !item.isPinned)); }
+    try { onPin(await repo.updatePin(item.id, !item.isPinned)); confirmCardSave(); }
     catch (error) { setNotice(error instanceof VaultError ? error.message : 'Couldn’t change the pin. Try again.'); }
     finally { lock.current = false; setOperation(null); }
   }
@@ -115,32 +119,47 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
     </Screen>
   );
 
+  const category = VAULT_CATEGORIES[item.category];
+  const format = item.renderType === 'image' ? 'Original image' : 'Vector QR';
+  // The protected symbol stays in the guarded navigation window.
+  if (item.isSensitive && protectedQr.state.kind === 'unlocked' && foreground) {
+    return <QRPresentation embedded protectedTone eyebrow="PROTECTED QR" title={item.title}
+      detail={category + ' · Scan with another device.'} closeLabel="Lock QR" onClose={protectedQr.revoke}>
+      <VectorQr value={protectedQr.state.payload} label="Protected QR code" boostBrightness />
+    </QRPresentation>;
+  }
+
   return (
-    <Screen title={item.title} description={[VAULT_CATEGORIES[item.category],
-      item.isSensitive ? 'Protected' : item.renderType === 'image' ? 'Original image' : 'Vector QR'].join(' · ')}>
+    <Screen>
       <View style={styles.group}>
-        {item.isSensitive ? (
-          protectedQr.state.kind === 'unlocked' && foreground ? (
-            <>
-              <VectorQr value={protectedQr.state.payload} label="Protected QR code" boostBrightness />
-              <GlassAction label="Lock QR" primary onPress={() => protectedQr.revoke()} />
-            </>
-          ) : protectedQr.state.kind === 'authenticating' ? (
-            <ScreenState kind="loading" title="Authenticating" detail="Follow the device prompt. The QR stays locked until it succeeds." />
-          ) : (
-            <ScreenState kind={protectedQr.state.kind === 'error' ? 'error' : 'empty'} title="QR locked"
-              detail={protectedQr.state.kind === 'error' ? protectedQr.state.message : 'Authenticate on this device to show the QR.'}
-              action={{ label: 'Unlock QR', onPress: () => { void protectedQr.unlock(); } }} />
-          )
-        ) : (
-          <>
-            <GlassAction label={viewing ? 'Hide QR' : 'Show QR'} primary onPress={() => setViewing(!viewing)} />
-            {viewing && foreground && <PublicPreview item={item} repo={repo} />}
-          </>
+        <QRHeading eyebrow={item.isSensitive ? 'PROTECTED QR' : 'QR VAULT'} title={item.title}
+          detail={category + ' · ' + format + (item.isPinned ? ' · Pinned' : '')} protectedTone={item.isSensitive} />
+        <GlassSurface variant="quiet" radius={24} style={[styles.panel, item.isSensitive && styles.secure]}>
+          <QRBadge locked={item.isSensitive} />
+          {item.isSensitive ? <>
+            <Text accessibilityRole="header" style={styles.panelTitle}>
+              {protectedQr.state.kind === 'authenticating' ? 'Waiting for authentication' : 'QR locked'}
+            </Text>
+            <Text accessibilityLiveRegion="polite" style={styles.hint}>{protectedQr.state.kind === 'error'
+              ? protectedQr.state.message : 'Use your device’s authentication to reveal this code.'}</Text>
+            {protectedQr.state.kind === 'authenticating' ? <ActivityIndicator color={theme.cardDeck.protectedInk} /> :
+              <CardAction label="Unlock QR" appearance="primary" disabled={!foreground || operation !== null}
+                onPress={() => { void protectedQr.unlock(); }} />}
+            {Platform.OS === 'ios' && <Text style={styles.hint}>
+              Face ID is unavailable in Expo Go. Use your device passcode if offered.
+            </Text>}
+          </> : <>
+            <Text style={styles.hint}>Open a full-size view for scanning from another device.</Text>
+            <CardAction label="Show QR" appearance="primary" icon="qr" onPress={() => setViewing(true)} />
+          </>}
+        </GlassSurface>
+        {!item.isSensitive && viewing && foreground && (
+          <QRPresentation eyebrow={category.toUpperCase() + ' · ' + format.toUpperCase()} title={item.title}
+            detail="Scan this code with another device." onClose={() => setViewing(false)}>
+            <PublicPreview item={item} repo={repo} />
+          </QRPresentation>
         )}
-        {Platform.OS === 'ios' && item.isSensitive && protectedQr.state.kind !== 'unlocked' && (
-          <Text style={styles.hint}>Face ID is unavailable in Expo Go. Use your device passcode if the system offers it.</Text>
-        )}
+        <Text style={styles.section}>Manage code</Text>
         <View style={styles.options}>
           <GlassAction label={item.isPinned ? 'Unpin' : 'Pin'} disabled={operation !== null} onPress={() => { void togglePin(); }} />
           <GlassAction label="Delete code" disabled={operation !== null} onPress={() => {
@@ -195,9 +214,13 @@ function PublicPreview({ item, repo }: { item: VaultQr; repo: VaultRepository })
 }
 
 const styles = StyleSheet.create({
-  group: { marginTop: theme.spacing.lg, gap: theme.spacing.md },
+  group: { gap: theme.spacing.lg },
+  panel: { padding: theme.spacing.lg, alignItems: 'center', gap: theme.spacing.md },
+  secure: { borderWidth: 1, borderColor: theme.cardDeck.protectedStroke },
+  panelTitle: { ...theme.typography.heading, color: theme.colors.text, textAlign: 'center' },
+  section: { ...theme.typography.heading, color: theme.colors.text },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
   error: { ...theme.typography.secondary, color: theme.colors.error },
-  hint: { ...theme.typography.secondary, color: theme.colors.textMuted },
+  hint: { ...theme.typography.secondary, color: theme.colors.textMuted, textAlign: 'center' },
   image: { width: '100%', height: 320, backgroundColor: theme.colors.qrSurface },
 });

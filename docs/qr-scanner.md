@@ -11,19 +11,20 @@ The Scan tab mounts the rear camera only when the route is focused, the app is a
 
 The frame is a visual guide. It does not restrict the native decoder to a region. The SDK has a torch property and guards unsupported hardware natively. It exposes no reliable JS flash-capability or torch-completion callback for this flow. The button requests the torch only after camera readiness and resets on scan completion or interruption. A camera error offers retry with the torch off.
 
-Gallery scanning reuses the SDK 58 system picker and local file validation. It calls `Camera.scanFromURLAsync(uri, ['qr'])` on the selected image. The scanner makes no persistent image copy or network request and attempts to release its identifiable picker cache copy. The picker or OS may retain its own temporary data. iOS photo decoding supports QR. Expo recommends a code that fills most of the image on Android. [Expo Camera](https://docs.expo.dev/versions/v58.0.0/sdk/camera.md) · [Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker.md)
+Camera and gallery prefer the encoded barcode value when Expo supplies it and use the display value as a fallback. Gallery uses the SDK 58 system picker, native scanning and the shared offline PNG fallback. Both paths lead to the same review and action flow. The scanner cleans up its temporary files when processing ends. [Expo Camera](https://docs.expo.dev/versions/v58.0.0/sdk/camera.md) · [Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker.md)
 
 ## Result actions
 
 | Result | Allowed action |
 | --- | --- |
-| vCard | Read-only contact review within Scan. No contact is written or passed through navigation. Contact saving belongs to Prompt 10. |
+| vCard | Review contact details and edit before saving to Kyvlo. The separate OS contact form can export the original reviewed scan without saving a Kyvlo record. |
 | Wi-Fi | Review SSID and security without displaying the password. An explicit save stores the QR in the protected Vault. |
-| URL | The confirmation screen displays the scheme, canonical host and full web destination, or the mail/phone recipient. Open link revalidates the displayed target and checks the active ticket before invoking the OS. |
+| URL | Review the canonical host and full destination, or the mail/phone recipient. Known HTTPS social destinations and PayPal.Me links get specific labels. Confirm and open revalidates the target and active ticket before asking the OS to handle it. Copy and eligible Vault save are separate actions. |
+| Structured payment | Recognized merchant-presented EMV-style data offers a format summary and optional protected storage. Unsupported payment formats and custom app schemes have no launch action. |
 | Text | Display inert text with unsafe control characters stripped. Copy and Vault save are explicit actions. Recognized private content is hidden and can be saved only as protected. |
 | Invalid or unsupported | Display a typed explanation. Unsafe schemes, malformed payloads and oversized values have no open or save action. |
 
-Results remain in the current scan session. They are cleared when the app backgrounds or the route closes. The app requests no microphone, Photos, or broad storage access. Clipboard writes occur only after **Copy text**. No scanned data leaves the device as part of scanning. The explicit URL action hands the validated destination to the OS.
+Results remain in the current scan session and are cleared when the app backgrounds or the route closes. Clipboard writes and Vault or contact saves require an explicit action. Scanning is offline. Confirmed links and contact export hand reviewed data to the OS.
 
 ## Verification
 

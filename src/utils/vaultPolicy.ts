@@ -34,6 +34,7 @@ export function canPreserveVaultImage(category: QrCategory, payload?: string) {
 
 export function suggestedVaultCategory(payload?: string): QrCategory {
   if (payload && /^\s*WIFI[ \t]*:/i.test(payload)) return 'wifi';
+  if (payload && /^\s*(?:000201\d|upi:|payto:|bitcoin:)/i.test(payload)) return 'payment';
   return 'other';
 }
 

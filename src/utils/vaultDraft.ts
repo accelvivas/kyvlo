@@ -2,6 +2,7 @@ import type { CreateVaultQrInput, QrCategory } from '../types/models';
 import { CONTROL, failure, inspectPayload, valid, type ProtocolResult } from './protocolResult';
 import { canPreserveVaultImage, needsVaultProtection, VAULT_QR_BYTES } from './vaultPolicy';
 import { serializeWifiQr, type WifiInput } from './wifiQr';
+import { scannedQrPayload } from './scannedQrPayload';
 
 export type GalleryChoice = { kind: 'one' | 'none'; uri?: string; payload?: string };
 export type VaultDraft = {
@@ -14,10 +15,16 @@ export type VaultDraft = {
     | { kind: 'gallery'; choice: GalleryChoice | null; mode: 'image' | 'vector'; publicConfirmed: boolean };
 };
 
-export function decodedGalleryQr(results: readonly { type: string; data: string }[]) {
-  const matches = results.filter((result) => result.type.toLowerCase() === 'qr' && result.data.trim());
+export function decodedGalleryQr(results: unknown) {
+  if (!Array.isArray(results)) throw new TypeError('Invalid QR scan response.');
+  const matches: string[] = [];
+  for (const result of results) {
+    if (typeof result?.type !== 'string' || result.type.toLowerCase() !== 'qr') continue;
+    const payload = scannedQrPayload(result);
+    if (payload.trim()) matches.push(payload);
+  }
   if (matches.length > 1) return { kind: 'multiple' } as const;
-  return matches.length === 1 ? { kind: 'one', payload: matches[0].data } as const : { kind: 'none' } as const;
+  return matches.length === 1 ? { kind: 'one', payload: matches[0] } as const : { kind: 'none' } as const;
 }
 
 export function prepareVaultDraft(draft: VaultDraft): ProtocolResult<CreateVaultQrInput> {

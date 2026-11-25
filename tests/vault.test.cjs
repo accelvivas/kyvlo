@@ -181,6 +181,19 @@ test('public duplicates suggest an existing item and protected content has no fi
   assert.equal(adapter.calls.filter((call) => call === 'digest').length, 2);
 });
 
+test('preserves a custom payment title on a protected QR and keeps the payload private', async (t) => {
+  const { repo, sql } = await fixture(t);
+  const payload = '0002011GCASH-TEST-ONLY';
+  const saved = await repo.create({ renderType: 'vector', title: 'GCash', category: 'payment', payload });
+  assert.equal(saved.isSensitive, true);
+  assert.equal(saved.title, 'GCash');
+  assert.equal((await repo.get(saved.id)).title, 'GCash');
+  assert.equal((await repo.search('gcash'))[0].id, saved.id);
+  const row = sql.prepare('SELECT * FROM vault_qrs WHERE id = ?').get(saved.id);
+  assert.match(row.payload_ref, /^vault_secret_/);
+  assert.ok(!JSON.stringify(row).includes(payload));
+});
+
 test('image rollback and deletion journal retry failures without touching protected originals', async (t) => {
   const adapter = mockStorage();
   const { repo, sql } = await fixture(t, ':memory:', { digest: adapter.digest, files: adapter.storageFiles });

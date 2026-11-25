@@ -1,13 +1,12 @@
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, AppState, Linking, StyleSheet, Text } from 'react-native';
 
-import { GlassAction } from '@/components/common/GlassAction';
+import { QRPresentation } from '@/components/common/QRPresentation';
 import { VectorQr } from '@/components/common/VectorQr';
 import { theme } from '@/constants/theme';
 import type { CardMode } from '@/types/models';
 import { validateExternalUrl } from '@/utils/urlSecurity';
+import { CardAction } from './CardVisuals';
 
 type Props = { value: string; mode: CardMode; name: string; onClose: () => void };
 
@@ -42,35 +41,24 @@ export function QRCardDisplay({ value, mode, name, onClose }: Props) {
   }
 
   return (
-    <Modal visible animationType="none" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <StatusBar style="light" />
-      <SafeAreaView style={styles.page}>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.viewer} accessibilityViewIsModal>
-            <Text accessibilityRole="header" style={styles.heading}>{name}</Text>
-            <Text style={styles.description}>
-              {mode === 'vcard' ? 'Scan with another phone to add this contact.' : 'Scan with another phone to open the selected link.'}
-            </Text>
-            <VectorQr value={value} label={mode === 'vcard' ? 'Contact QR code' : 'Direct link QR code'} boostBrightness />
-            {destination?.status === 'VALID' && (
-              <>
-                <Text style={styles.description}>{destination.value.preview}</Text>
-                <GlassAction label="Review link" onPress={confirmOpen} />
-              </>
-            )}
-            {openFailed && <Text accessibilityLiveRegion="polite" style={styles.description}>The device couldn’t open this link.</Text>}
-            <GlassAction label="Close QR" primary onPress={onClose} />
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
+    <QRPresentation title={name || (mode === 'vcard' ? 'Contact card' : 'Profile link')}
+      eyebrow={mode === 'vcard' ? 'CONTACT CARD · VCARD' : 'PROFILE · DIRECT LINK'} onClose={onClose}
+      detail={mode === 'vcard' ? 'Scan with another phone to add this contact.' : 'Scan with another phone to open this profile.'}
+      actions={<>
+        {destination?.status === 'VALID' && (
+          <>
+            <Text style={styles.destination}>{destination.value.preview}</Text>
+            <CardAction label="Review link" icon="link" onPress={confirmOpen} />
+          </>
+        )}
+        {openFailed && <Text accessibilityLiveRegion="polite" style={styles.error}>The device couldn’t open this link.</Text>}
+      </>}>
+      <VectorQr value={value} label={mode === 'vcard' ? 'Contact QR code' : 'Direct link QR code'} boostBrightness />
+    </QRPresentation>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.colors.background },
-  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.lg },
-  viewer: { width: '100%', maxWidth: 420, alignItems: 'center', gap: theme.spacing.md },
-  heading: { ...theme.typography.title, textAlign: 'center', color: theme.colors.text },
-  description: { ...theme.typography.body, textAlign: 'center', color: theme.colors.textMuted },
+  destination: { ...theme.typography.heading, textAlign: 'center', color: theme.colors.text, padding: theme.spacing.xs },
+  error: { ...theme.typography.secondary, textAlign: 'center', color: theme.colors.error },
 });

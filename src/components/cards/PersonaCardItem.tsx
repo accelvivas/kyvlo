@@ -1,51 +1,106 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { memo } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { GlassAction } from '@/components/common/GlassAction';
-import { GlassSurface } from '@/components/common/GlassSurface';
+import { GlassSurface, type GlassTarget } from '@/components/common/GlassSurface';
 import { theme } from '@/constants/theme';
 import type { MyCard } from '@/types/models';
-import { PERSONA_DETAILS, SOCIAL_LABELS } from '@/utils/cardIdentity';
+import { getCardLinks, makeCardDraft, PERSONA_DETAILS, SOCIAL_LABELS } from '@/utils/cardIdentity';
+import { validateExternalUrl, type LinkDestination } from '@/utils/urlSecurity';
 
-const legacyAccent = {
-  professional: '#4B8DFF', social: '#A77BF3', gaming: '#36B58A',
-};
+import { CardAction, CardIcon } from './CardVisuals';
 
-export function PersonaCardItem({ card, onEdit }: { card: MyCard; onEdit: () => void }) {
+const monograms = { portfolio: '↗', linkedin: 'in', github: 'GH', instagram: 'IG', facebook: 'f',
+  messenger: 'M', tiktok: '♪', discord: 'D', steam: 'S' } as Partial<Record<string, string>>;
+const finish = { tint: theme.cardDeck.frost, fallback: theme.cardDeck.material };
+
+export const PersonaCardItem = memo(function PersonaCardItem({ card, position, count, target, onEdit, onLink }: {
+  card: MyCard; position: number; count: number; target: GlassTarget; onEdit: () => void;
+  onLink: (destination: LinkDestination) => void;
+}) {
   const persona = PERSONA_DETAILS[card.persona];
-  const accent = /^#[0-9a-f]{6}$/i.test(card.accentColor) && card.accentColor !== legacyAccent[card.persona]
-    ? card.accentColor : theme.colors.persona[card.persona];
-  const socials = persona.socials.flatMap((platform) => {
-    const link = card.socials.find((entry) => entry.platform === platform && entry.value);
-    return link ? [{ platform, value: link.value }] : [];
-  });
+  const accent = theme.colors.persona[card.persona];
+  const draft = makeCardDraft(card);
+  const links = getCardLinks(card);
+  const { width } = useWindowDimensions();
+  const rows = [
+    ...(links.find((link) => link.key === 'portfolio') ? [{ key: 'portfolio', label: 'Portfolio', handle: '' }] : []),
+    ...persona.socials.flatMap((key) => draft[key] ? [{ key, label: SOCIAL_LABELS[key], handle: draft[key] }] : []),
+  ];
 
   return (
-    <GlassSurface variant="quiet" radius={18} style={styles.card}>
-      <View style={[styles.rule, { backgroundColor: accent }]} />
-      <Text style={[styles.persona, { color: theme.colors.persona[card.persona] }]}>{persona.label}</Text>
-      <Text accessibilityRole="header" style={styles.name}>{card.fullName || card.title || 'Set up this identity'}</Text>
-      {!!card.subtitle && <Text style={styles.secondary}>{card.subtitle}</Text>}
-      {socials.length > 0 && (
-        <View style={styles.chips}>
-          {socials.map(({ platform, value }) => (
-            <Text key={platform} style={styles.chip}>{SOCIAL_LABELS[platform]} · {value}</Text>
-          ))}
+    <GlassSurface radius={29} variant="quiet" blurEnabled intensity="soft" target={target} finish={finish}
+      style={[styles.card, width < 360 && styles.compact, { borderColor: accent + 'B8' }]}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Svg width="100%" height="100%">
+          <Defs><LinearGradient id="personaLight" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={accent} stopOpacity=".32" />
+            <Stop offset=".29" stopColor={accent} stopOpacity=".04" />
+            <Stop offset=".69" stopColor={accent} stopOpacity="0" />
+            <Stop offset="1" stopColor={accent} stopOpacity=".35" />
+          </LinearGradient></Defs>
+          <Rect width="100%" height="100%" fill="url(#personaLight)" />
+        </Svg>
+      </View>
+      <View pointerEvents="none" style={[styles.edge, { backgroundColor: accent }]} />
+      <View style={styles.header}>
+        <View style={[styles.badge, { backgroundColor: accent + '43', borderColor: accent + '99' }]}>
+          <CardIcon name={card.persona} size={25} />
         </View>
-      )}
-      <GlassAction label={card.fullName ? 'Edit card' : 'Set up card'} onPress={onEdit} />
+        <View style={styles.headerCopy}>
+          <Text style={[styles.persona, { color: accent }]}>{persona.label}</Text>
+          <Text accessibilityLiveRegion="polite" accessibilityLabel={persona.label + ', ' + position + ' of ' + count} style={styles.position}>
+            {position} of {count}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.identity}>
+        <Text accessibilityRole="header" style={styles.name}>{card.fullName || card.title || 'Set up this identity'}</Text>
+        {!!card.subtitle && <Text style={styles.secondary}>{card.subtitle}</Text>}
+      </View>
+      {!!rows.length && <View style={styles.links}>
+        {rows.map(({ key, label, handle }) => {
+          const link = links.find((entry) => entry.key === key);
+          const result = link ? validateExternalUrl(link.url) : null;
+          const destination = result?.status === 'VALID' ? result.value : null;
+          const content = <>
+            <View style={[styles.platform, { backgroundColor: accent + '36' }]}><Text style={styles.monogram}>{monograms[key]}</Text></View>
+            <Text numberOfLines={1} style={styles.linkCopy}>
+              <Text style={styles.linkLabel}>{label}</Text>{handle ? ' · ' + handle : ''}
+            </Text>
+            {destination && <CardIcon name="external" size={17} color={theme.colors.textMuted} />}
+          </>;
+          return destination ? <Pressable key={key} accessibilityRole="button"
+            accessibilityLabel={'Review ' + label + ' link' + (handle ? ', ' + handle : '')}
+            onPress={() => onLink(destination)} style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}>
+            {content}
+          </Pressable> : <View key={key} style={styles.linkRow}>{content}</View>;
+        })}
+      </View>}
+      <CardAction label={card.fullName ? 'Edit card' : 'Set up card'} icon="edit" onPress={onEdit} style={styles.edit} />
     </GlassSurface>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  card: { padding: theme.spacing.comfortable, gap: theme.spacing.compact },
-  rule: { width: theme.spacing.xl, height: 2, borderRadius: theme.radius.sm },
-  persona: { ...theme.typography.secondary, fontWeight: '600' },
-  name: { ...theme.typography.title, color: theme.colors.text },
+  card: { padding: 20, gap: 14, borderWidth: 1 },
+  compact: { padding: 15, gap: 11 },
+  edge: { height: 2, width: '58%', alignSelf: 'center', position: 'absolute', top: 0, borderRadius: 2, opacity: 0.8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerCopy: { flex: 1, gap: 3 },
+  badge: { width: 49, height: 49, borderRadius: 15, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  persona: { ...theme.typography.heading, fontWeight: '700' },
+  position: { ...theme.typography.secondary, color: theme.colors.textMuted },
+  identity: { gap: 3 },
+  name: { ...theme.typography.largeTitle, color: theme.colors.text, fontWeight: '700' },
   secondary: { ...theme.typography.body, color: theme.colors.textMuted },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs },
-  chip: {
-    ...theme.typography.caption, color: theme.colors.text, backgroundColor: theme.colors.surfaceRaised,
-    paddingHorizontal: theme.spacing.sm, paddingVertical: theme.spacing.xs, borderRadius: theme.radius.sm, maxWidth: '100%',
-  },
+  links: { gap: 6, borderTopColor: theme.glass.border, borderTopWidth: 1, paddingTop: 9 },
+  linkRow: { minHeight: 44, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 9,
+    paddingVertical: 5, backgroundColor: theme.cardDeck.control, borderWidth: 1, borderColor: theme.glass.border },
+  platform: { width: 26, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  monogram: { fontSize: 12, fontWeight: '800', color: theme.colors.text },
+  linkCopy: { ...theme.typography.secondary, flex: 1, color: theme.colors.text },
+  linkLabel: { fontWeight: '700' },
+  edit: { borderColor: theme.glass.border },
+  pressed: { opacity: 0.72 },
 });

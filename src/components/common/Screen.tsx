@@ -13,6 +13,7 @@ type Props = {
   headerAction?: ReactNode;
   keyboard?: boolean;
   captureForTabBlur?: boolean;
+  backgroundColor?: string;
   children?: ReactNode;
 };
 
@@ -20,7 +21,7 @@ const logo = require('../../../assets/images/KYVLO LOGO.png');
 
 export function Screen({
   title, description, variant = 'detail', headerAction, keyboard = false,
-  captureForTabBlur = true, children,
+  captureForTabBlur = true, backgroundColor = theme.colors.background, children,
 }: Props) {
   const isTab = variant !== 'detail';
   const glassTab = useContext(GlassTabContext);
@@ -52,7 +53,7 @@ export function Screen({
     </ScrollView>
   );
   const screen = (
-    <SafeAreaView style={styles.safeArea} edges={isTab ? ['top', 'left', 'right'] : ['bottom', 'left', 'right']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor }]} edges={isTab ? ['top', 'left', 'right'] : ['bottom', 'left', 'right']}>
       {keyboard && Platform.OS === 'ios' ? (
         <KeyboardAvoidingView style={styles.fill} behavior="padding">{content}</KeyboardAvoidingView>
       ) : content}

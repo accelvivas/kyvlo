@@ -1,26 +1,33 @@
-import { useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { openURL } from 'expo-linking';
+import { useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { GlassAction } from '@/components/common/GlassAction';
+import { CardAction } from '@/components/cards/CardVisuals';
 import { theme } from '@/constants/theme';
 import { openConfirmedScanLink } from '@/utils/scanSession';
+import { describeScanDestination } from '@/utils/scanDestination';
 import type { LinkDestination } from '@/utils/urlSecurity';
 
 import { ScanReviewSheet } from './ScanReviewSheet';
 
-export function SafeLinkModal({ destination, isCurrent, onClose, onScanAgain }: {
+export function SafeLinkModal({ destination, isCurrent, onClose, onScanAgain, scanActions, busy }: {
   destination: LinkDestination; isCurrent: () => boolean; onClose: () => void; onScanAgain?: () => void;
+  scanActions?: ReactNode; busy?: boolean;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const [opening, setOpening] = useState(false);
   const [notice, setNotice] = useState<string>();
   const pending = useRef(false);
   const web = destination.scheme === 'http' || destination.scheme === 'https';
+  const description = describeScanDestination(destination);
+  const label = destination.scheme === 'mailto' ? 'Open email app' : destination.scheme === 'tel' ? 'Open phone app' : 'Open Link';
 
   async function confirm() {
-    if (pending.current) return;
+    if (pending.current || busy || !isCurrent()) return;
+    if (onScanAgain && !confirming) { setConfirming(true); return; }
     pending.current = true;
     setOpening(true);
-    const result = await openConfirmedScanLink(destination, true, isCurrent, (href) => Linking.openURL(href));
+    const result = await openConfirmedScanLink(destination, true, isCurrent, openURL);
     pending.current = false;
     if (!isCurrent()) return;
     setOpening(false);
@@ -29,25 +36,34 @@ export function SafeLinkModal({ destination, isCurrent, onClose, onScanAgain }: 
   }
 
   return (
-    <ScanReviewSheet title="Review destination" onClose={onClose} onScanAgain={onScanAgain}>
-      <Text style={styles.label}>{destination.scheme.toUpperCase()} · {web ? 'Host' : 'Recipient'}</Text>
-      <Text style={styles.destination}>{destination.preview}</Text>
-      {web && <Text style={styles.detail}>{destination.href}</Text>}
+    <ScanReviewSheet title={onScanAgain && !confirming ? description.title : 'Review destination'} onClose={onClose}
+      onScanAgain={onScanAgain} busy={opening || busy} icon={description.kind === 'payment' ? 'payment' : description.kind === 'contact' ? 'contact' : 'link'}>
+      <View style={styles.address}>
+        <Text style={styles.label}>{destination.scheme.toUpperCase()} · {web ? 'Host' : 'Recipient'}</Text>
+        <Text style={styles.destination}>{destination.preview}</Text>
+        {web && <Text selectable style={styles.detail}>{destination.href}</Text>}
+      </View>
       {destination.scheme === 'http' && <Text style={styles.detail}>This connection is unencrypted.</Text>}
       {web && destination.idn && <Text style={styles.detail}>This international domain is shown in its ASCII form.</Text>}
-      <Text style={styles.detail}>Open this destination only if you recognize it.</Text>
+      {(!onScanAgain || confirming) && <Text style={styles.detail}>Open this destination only if you recognize it.</Text>}
       {notice && <Text accessibilityLiveRegion="polite" style={styles.error}>{notice}</Text>}
       <View style={styles.action}>
-        <GlassAction label={opening ? 'Opening…' : 'Open link'} disabled={opening} primary onPress={() => { void confirm(); }} />
+        <CardAction label={opening ? 'Opening…' : confirming ? 'Confirm and open' : label}
+          disabled={opening || busy} appearance="primary" icon="external" onPress={() => { void confirm(); }} />
+        {confirming && <CardAction label="Back to result" disabled={opening}
+          onPress={() => { setConfirming(false); setNotice(undefined); }} />}
       </View>
+      {!confirming && scanActions}
     </ScanReviewSheet>
   );
 }
 
 const styles = StyleSheet.create({
   label: { ...theme.typography.caption, color: theme.colors.textMuted },
+  address: { gap: theme.spacing.xs, padding: theme.spacing.compact, borderRadius: 14,
+    borderWidth: 1, borderColor: theme.glass.border, backgroundColor: theme.colors.surfaceRaised },
   destination: { ...theme.typography.heading, color: theme.colors.text },
   detail: { ...theme.typography.body, color: theme.colors.textMuted },
   error: { ...theme.typography.body, color: theme.colors.error },
-  action: { alignItems: 'flex-start' },
+  action: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
 });

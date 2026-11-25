@@ -12,6 +12,8 @@ require.extensions['.ts'] = (module, filename) => {
 
 const { createScanSession, canMountScanner, scanDisplayText, openConfirmedScanLink } = require('../src/utils/scanSession.ts');
 const { classifyQr } = require('../src/utils/qrClassifier.ts');
+const { describeScanDestination } = require('../src/utils/scanDestination.ts');
+const { scannedQrPayload } = require('../src/utils/scannedQrPayload.ts');
 const { decodedGalleryQr } = require('../src/utils/vaultDraft.ts');
 
 test('first QR holds the scan latch until Scan Again, including across stale camera callbacks', () => {
@@ -59,6 +61,40 @@ test('gallery results distinguish zero, one, and two QR codes', () => {
   assert.equal(decodedGalleryQr([{ type: 'ean13', data: '123' }]).kind, 'none');
   assert.deepEqual(decodedGalleryQr([{ type: 'qr', data: 'hello' }]), { kind: 'one', payload: 'hello' });
   assert.equal(decodedGalleryQr([{ type: 'qr', data: 'one' }, { type: 'qr', data: 'two' }]).kind, 'multiple');
+});
+
+test('camera and native gallery prefer the encoded payload to Android display text', () => {
+  const raw = 'https://www.instagram.com/kyvlo/?source=qr';
+  const event = { type: 'qr', data: 'Instagram QR', raw };
+  assert.equal(scannedQrPayload(event), raw);
+  assert.equal(scannedQrPayload({ data: raw, raw: '' }), raw);
+  assert.deepEqual(decodedGalleryQr([event]), { kind: 'one', payload: raw });
+  assert.equal(classifyQr(scannedQrPayload(event)).value.destination.href, raw);
+});
+
+test('labels supported HTTPS destinations by hostname and leaves their targets unchanged', () => {
+  for (const [host, title] of [
+    ['facebook.com/kyvlo', 'Facebook'], ['m.me/kyvlo', 'Messenger'], ['instagram.com/kyvlo', 'Instagram'],
+    ['tiktok.com/@kyvlo', 'TikTok'], ['linkedin.com/in/kyvlo', 'LinkedIn'], ['github.com/kyvlo', 'GitHub'],
+    ['steamcommunity.com/id/kyvlo', 'Steam'], ['discord.com/users/123456789012345678', 'Discord'],
+  ]) {
+    const href = 'https://' + host + '?source=qr';
+    const { destination } = classifyQr(href).value;
+    assert.equal(destination.href, href);
+    assert.deepEqual(describeScanDestination(destination), { kind: 'social', title: title + ' link detected' });
+  }
+  const payment = classifyQr('https://paypal.me/kyvlo/12').value.destination;
+  assert.equal(describeScanDestination(payment).kind, 'payment');
+  assert.equal(describeScanDestination(classifyQr('https://instagram.com.example.test/kyvlo').value.destination).kind, 'website');
+  assert.equal(describeScanDestination(classifyQr('http://m.me/kyvlo').value.destination).kind, 'website');
+});
+
+test('recognizes checksummed structured payment data without supplying a launch destination', () => {
+  const fixture = '00020101021126080004TEST53036085802PH63049F12';
+  assert.deepEqual(classifyQr(fixture).value, { kind: 'PAYMENT', payload: fixture });
+  assert.equal(classifyQr(fixture.replace('9F12', '0000')).status, 'UNSUPPORTED');
+  assert.equal(classifyQr('000201junk63040000').status, 'UNSUPPORTED');
+  assert.equal(classifyQr('upi://pay').status, 'UNSUPPORTED');
 });
 
 test('all four formats classify and invalid protocols stay inert', () => {
