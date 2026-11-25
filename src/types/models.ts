@@ -10,7 +10,8 @@ export type RenderType = (typeof RENDER_TYPES)[number];
 export const CARD_MODES = ['vcard', 'primary_link'] as const;
 export type CardMode = (typeof CARD_MODES)[number];
 
-export const RELATIONSHIP_TAGS = ['Personal', 'Professional', 'Client', 'Lead', 'Other'] as const;
+export const CONTACT_FILTER_TAGS = ['Work', 'School', 'Personal', 'Gaming'] as const;
+export const RELATIONSHIP_TAGS = [...CONTACT_FILTER_TAGS, 'Other'] as const;
 export type RelationshipTag = (typeof RELATIONSHIP_TAGS)[number];
 
 export const SOCIAL_PLATFORMS = [
@@ -36,7 +37,14 @@ export type VaultQrRow = {
 export type SavedContactRow = {
   id: string; full_name: string; subtitle: string | null; phone: string | null; email: string | null;
   primary_url: string | null; socials_json: string | null; raw_payload: string | null;
-  note: string | null; category_tag: string; created_at: string;
+  note: string | null; relationship_tag: string; vcard_details_json: string | null; created_at: string;
+};
+
+export type ContactVCardDetails = {
+  name?: { family?: string; given?: string; additional?: string; prefix?: string; suffix?: string };
+  phones?: string[];
+  emails?: string[];
+  urls?: string[];
 };
 
 export type MyCard = {
@@ -55,6 +63,7 @@ export type SavedContact = {
   id: string; fullName: string; subtitle: string | null; phone: string | null; email: string | null;
   primaryUrl: string | null; socials: SocialLink[] | null; rawPayload: string | null;
   note: string | null; categoryTag: RelationshipTag; createdAt: string; dataWarnings: string[];
+  vcardDetails: ContactVCardDetails | null;
 };
 
 export type UpdateCardInput = {
@@ -74,6 +83,7 @@ export type CreateContactInput = {
   id?: string; fullName: string; subtitle?: string | null; phone?: string | null; email?: string | null;
   primaryUrl?: string | null; socials?: SocialLink[] | null; rawPayload?: string | null;
   note?: string | null; categoryTag?: RelationshipTag; createdAt?: string;
+  vcardDetails?: ContactVCardDetails | null;
 };
 
 export type UpdateContactInput = Partial<Omit<CreateContactInput, 'id' | 'createdAt'>>;

@@ -1,9 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { Persona } from '@/types/models';
+import type { Persona } from '../types/models';
+import { contactSearchKey } from '../utils/contactSearch';
 
 export const DATABASE_NAME = 'kyvlo.db';
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
 
 export type RepositoryErrorCode = 'invalid_input' | 'not_found' | 'conflict' | 'data_corruption' | 'database';
 
@@ -129,6 +130,25 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
           BEGIN SELECT RAISE(ABORT, 'vault_pin_limit'); END;
         PRAGMA user_version = 4;
       `);
+    }
+    if (currentVersion < 5) {
+      await db.execAsync(`
+        ALTER TABLE saved_contacts ADD COLUMN relationship_tag TEXT NOT NULL DEFAULT 'Personal'
+          CHECK (relationship_tag IN ('Work', 'School', 'Personal', 'Gaming', 'Other'));
+        ALTER TABLE saved_contacts ADD COLUMN vcard_details_json TEXT;
+        ALTER TABLE saved_contacts ADD COLUMN search_key TEXT NOT NULL DEFAULT '';
+        UPDATE saved_contacts SET relationship_tag = CASE
+          WHEN category_tag IN ('Professional', 'Client', 'Lead') THEN 'Work'
+          ELSE category_tag END;
+      `);
+      const contacts = await db.getAllAsync<{
+        id: string; full_name: string; relationship_tag: string; note: string | null; socials_json: string | null;
+      }>('SELECT id, full_name, relationship_tag, note, socials_json FROM saved_contacts');
+      for (const row of contacts) {
+        await db.runAsync('UPDATE saved_contacts SET search_key = ? WHERE id = ?',
+          [contactSearchKey(row.full_name, row.relationship_tag, row.note, row.socials_json), row.id]);
+      }
+      await db.execAsync('PRAGMA user_version = 5;');
     }
   });
 }

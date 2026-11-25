@@ -9,6 +9,7 @@ export type VCard = {
   emails?: readonly string[];
   urls?: readonly string[];
   note?: string;
+  title?: string;
 };
 
 const NAME_PARTS = ['family', 'given', 'additional', 'prefix', 'suffix'] as const;
@@ -109,6 +110,7 @@ export function parseVCard(input: string): ProtocolResult<VCard> {
   let fullName: string | undefined;
   let name: StructuredName | undefined;
   let note: string | undefined;
+  let title: string | undefined;
   const phones: string[] = [];
   const emails: string[] = [];
   const urls: string[] = [];
@@ -124,10 +126,10 @@ export function parseVCard(input: string): ProtocolResult<VCard> {
       if (version !== '3.0') return failure('UNSUPPORTED', 'Only vCard version 3.0 is supported.');
       continue;
     }
-    if (['FN', 'N', 'TEL', 'EMAIL', 'URL', 'NOTE'].includes(field) && /;(?:ENCODING|CHARSET)=/i.test(params)) {
+    if (['FN', 'N', 'TEL', 'EMAIL', 'URL', 'NOTE', 'TITLE'].includes(field) && /;(?:ENCODING|CHARSET)=/i.test(params)) {
       return failure('UNSUPPORTED', 'This vCard uses an unsupported field encoding.');
     }
-    if (field === 'FN' || field === 'N' || field === 'NOTE') {
+    if (field === 'FN' || field === 'N' || field === 'NOTE' || field === 'TITLE') {
       const parts = readText(value, field === 'N');
       if (!parts) return malformed();
       if (field === 'FN') {
@@ -136,6 +138,8 @@ export function parseVCard(input: string): ProtocolResult<VCard> {
       } else if (field === 'N') {
         if (name || parts.length > NAME_PARTS.length) return malformed();
         name = Object.fromEntries(NAME_PARTS.map((part, index) => [part, parts[index] ?? '']));
+      } else if (field === 'TITLE') {
+        title ??= parts[0];
       } else if (note === undefined) {
         note = parts[0];
       }
@@ -151,5 +155,7 @@ export function parseVCard(input: string): ProtocolResult<VCard> {
       ({ TEL: phones, EMAIL: emails, URL: urls })[field].push(value);
     }
   }
-  return version && fullName?.trim() && name ? valid({ fullName, name, phones, emails, urls, note }) : malformed();
+  return version && fullName?.trim() && name
+    ? valid({ fullName, name, phones, emails, urls, note, ...(title === undefined ? {} : { title }) })
+    : malformed();
 }
