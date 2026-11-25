@@ -11,8 +11,6 @@ import { validateExternalUrl } from '@/utils/urlSecurity';
 
 type Props = { value: string; mode: CardMode; name: string; onClose: () => void };
 
-// This component is mounted only during a foreground reveal. Prompt 08 can attach its
-// guarded brightness hook to this lifetime without owning card address or mode changes.
 export function QRCardDisplay({ value, mode, name, onClose }: Props) {
   const [openFailed, setOpenFailed] = useState(false);
   const live = useRef(false);
@@ -53,7 +51,7 @@ export function QRCardDisplay({ value, mode, name, onClose }: Props) {
             <Text style={styles.description}>
               {mode === 'vcard' ? 'Scan with another phone to add this contact.' : 'Scan with another phone to open the selected link.'}
             </Text>
-            <VectorQr value={value} label={mode === 'vcard' ? 'Contact QR code' : 'Direct link QR code'} />
+            <VectorQr value={value} label={mode === 'vcard' ? 'Contact QR code' : 'Direct link QR code'} boostBrightness />
             {destination?.status === 'VALID' && (
               <>
                 <Text style={styles.description}>{destination.value.preview}</Text>

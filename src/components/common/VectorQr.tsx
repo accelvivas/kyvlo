@@ -5,8 +5,9 @@ import QRCode from 'react-native-qrcode-svg';
 import { theme } from '@/constants/theme';
 
 import { ScreenState } from './ScreenState';
+import { QRBrightnessGuard } from './QRBrightnessGuard';
 
-export function VectorQr({ value, label }: { value: string; label: string }) {
+export function VectorQr({ value, label, boostBrightness = false }: { value: string; label: string; boostBrightness?: boolean }) {
   const [width, setWidth] = useState(0);
   const size = Math.min(320, Math.floor(width));
   // QR version 1 has 21 modules. This ratio reserves at least four modules at any density.
@@ -15,11 +16,12 @@ export function VectorQr({ value, label }: { value: string; label: string }) {
   return (
     <View style={styles.frame} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
       {size > 0 && (
-        <QRRenderBoundary key={value}>
+        <QRRenderBoundary>
           <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.symbol}>
             <QRCode value={value} size={size} quietZone={quietZone} ecl="M"
               color={theme.colors.qrInk} backgroundColor={theme.colors.qrSurface} />
           </View>
+          {boostBrightness && <QRBrightnessGuard />}
         </QRRenderBoundary>
       )}
     </View>
