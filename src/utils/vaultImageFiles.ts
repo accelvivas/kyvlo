@@ -5,9 +5,9 @@ import { Image } from 'react-native';
 import type { VaultFiles } from '../db/vaultRepo';
 import { VaultError } from '../db/vaultSecrets';
 import { VAULT_IMAGE_BYTES, VAULT_IMAGE_PIXELS } from './vaultPolicy';
+import { isVaultPickerImage, managedVaultImageName } from './vaultImagePaths';
 
 const FOLDER = 'kyvlo-vault-images';
-const FILE_NAME = /^vault-[a-z0-9-]+\.(png|jpg|webp|heic)$/i;
 const imageError = () => new VaultError('image_unavailable', 'The image is missing, unreadable, or unsupported. Choose a new image.');
 const limitError = () => new VaultError('image_too_large', 'Choose an image under 12 MB and 24 megapixels.');
 const spaceError = () => new VaultError('disk_space', 'There is not enough free storage to preserve this image.');
@@ -15,9 +15,8 @@ const spaceError = () => new VaultError('disk_space', 'There is not enough free 
 function directory() { return new Directory(Paths.document, FOLDER); }
 
 function managedFile(uri: string) {
-  const prefix = directory().uri.replace(/\/$/, '') + '/';
-  const name = uri.startsWith(prefix) ? uri.slice(prefix.length) : '';
-  if (!FILE_NAME.test(name)) throw imageError();
+  const name = managedVaultImageName(uri, directory().uri);
+  if (!name) throw imageError();
   return new File(directory(), name);
 }
 
@@ -54,9 +53,7 @@ export async function inspectVaultImage(uri: string, dimensions?: { width: numbe
 export function releaseVaultPickerImage(uri: string) {
   try {
     // Only remove generated picker copies under this app's cache, never a gallery source.
-    const prefix = Paths.cache.uri.replace(/\/$/, '') + '/';
-    const name = uri.startsWith(prefix) ? uri.slice(prefix.length) : '';
-    if (!/^(?:ImagePicker\/)?[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.[a-z0-9]+$/i.test(name)) return;
+    if (!isVaultPickerImage(uri, Paths.cache.uri)) return;
     const file = new File(uri);
     if (file.exists) file.delete();
   } catch {
@@ -70,9 +67,10 @@ export async function resolveVaultImage(uri: string) {
 
 export const vaultImageFiles: VaultFiles = {
   async plan(sourceUri, id) {
+    if (!isVaultPickerImage(sourceUri, Paths.cache.uri)) throw imageError();
     const { file, suffix } = await inspectVaultImage(sourceUri);
     const destination = new File(directory(), `${id}.${suffix}`);
-    if (!FILE_NAME.test(destination.name)) throw imageError();
+    if (!managedVaultImageName(destination.uri, directory().uri)) throw imageError();
     return {
       uri: destination.uri,
       async copy() {

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { CreateVaultQrInput, UpdateVaultQrInput, VaultQr, VaultQrRow } from '../types/models';
-import { canPreserveVaultImage, needsVaultProtection, VAULT_PIN_LIMIT, VAULT_QR_BYTES } from '../utils/vaultPolicy';
+import { canPreserveVaultImage, needsVaultProtection, safeVaultTitle, VAULT_PIN_LIMIT, VAULT_QR_BYTES } from '../utils/vaultPolicy';
 import { CONTROL, utf8Bytes } from '../utils/protocolResult';
 import { assertId, assertStoredTimestamp, createId, qrCategory, storedBoolean, storedQrCategory, storedRenderType, text } from './validation';
 import { expiredView, isPasswordWifi, isVaultKey, VaultError, type VaultSecurity } from './vaultSecrets';
@@ -20,7 +20,7 @@ let promptOwner: symbol | null = null;
 function metadata(row: VaultQrRow): VaultQr {
   return {
     id: assertId(row.id),
-    title: row.is_sensitive === 1 ? 'Protected QR' : text(row.title, 'title'),
+    title: text(row.title, 'title'),
     category: storedQrCategory(row.category),
     renderType: storedRenderType(row.render_type),
     imageUri: row.is_sensitive === 1 ? null : row.image_uri,
@@ -65,7 +65,7 @@ function normalize(input: UpdateVaultQrInput, wasSensitive: boolean) {
     const sensitive = wasSensitive || input.isSensitive === true || needsVaultProtection(payload, category);
     return {
       category,
-      title: sensitive ? 'Protected QR' : title,
+      title: safeVaultTitle(title, payload, sensitive),
       sensitive,
       payload,
       renderType: input.renderType,

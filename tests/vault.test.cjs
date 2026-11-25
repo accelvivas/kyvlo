@@ -57,7 +57,23 @@ async function fixture(t, filename = ':memory:', storage) {
 }
 
 const publicText = (value) => ({ renderType: 'vector', title: 'Public QR', category: 'other', payload: value });
-const image = { renderType: 'image', category: 'loyalty', title: 'Public original', sourceUri: 'file:///picker/screenshot.png', publicConfirmed: true };
+const image = { renderType: 'image', category: 'other', title: 'Public original', sourceUri: 'file:///picker/screenshot.png',
+  decodedPayload: 'https://example.test/public', publicConfirmed: true };
+const { isVaultPickerImage, managedVaultImageName } = require('../src/utils/vaultImagePaths.ts');
+
+test('confines image copy and deletion paths to exact app-owned directories', () => {
+  const cache = 'file:///app/cache/';
+  const store = 'file:///app/documents/kyvlo-vault-images/';
+  const picker = '61ea96a0-8437-4d7b-9212-66eef52e2f8d.png';
+  assert.equal(isVaultPickerImage(cache + 'ImagePicker/' + picker, cache), true);
+  assert.equal(managedVaultImageName(store + 'vault-id.png', store), 'vault-id.png');
+  for (const path of ['../', '%2e%2e/', 'nested/', 'ImagePicker/../', 'ImagePicker%2f']) {
+    assert.equal(isVaultPickerImage(cache + path + picker, cache), false);
+    assert.equal(managedVaultImageName(store + path + 'vault-id.png', store), null);
+  }
+  assert.equal(isVaultPickerImage('content://provider/' + picker, cache), false);
+  assert.equal(managedVaultImageName('file:///other/vault-id.png', store), null);
+});
 
 function mockStorage() {
   const files = new Set();
@@ -107,11 +123,11 @@ test('Wi-Fi, text and gallery form contracts handle protected, empty and ambiguo
   assert.equal(decodedGalleryQr([{ type: 'qr', data: 'one' }]).kind, 'one');
   assert.equal(decodedGalleryQr([{ type: 'qr', data: 'one' }, { type: 'qr', data: 'two' }]).kind, 'multiple');
   const gallery = { kind: 'gallery', choice: { kind: 'none', uri: image.sourceUri }, mode: 'image', publicConfirmed: false };
-  assert.equal(prepareVaultDraft({ ...base, content: gallery }).status, 'EMPTY');
-  assert.equal(prepareVaultDraft({ ...base, content: { ...gallery, publicConfirmed: true } }).status, 'VALID');
+  assert.equal(prepareVaultDraft({ ...base, content: gallery }).status, 'DANGEROUS');
+  assert.equal(prepareVaultDraft({ ...base, content: { ...gallery, publicConfirmed: true } }).status, 'DANGEROUS');
   assert.equal(prepareVaultDraft({ ...base, category: 'payment', content: { ...gallery, publicConfirmed: true } }).status, 'DANGEROUS');
   assert.equal(prepareVaultDraft({ ...base, category: 'payment', content: { ...gallery, publicConfirmed: true,
-    choice: { ...gallery.choice, kind: 'one', payload: 'https://merchant.example/pay' } } }).status, 'VALID');
+    choice: { ...gallery.choice, kind: 'one', payload: 'https://merchant.example/pay' } } }).status, 'DANGEROUS');
   assert.equal(prepareVaultDraft({ ...base, content: { ...gallery, publicConfirmed: true,
     choice: { ...gallery.choice, kind: 'one', payload: sample } } }).status, 'DANGEROUS');
 });
@@ -170,6 +186,10 @@ test('image rollback and deletion journal retry failures without touching protec
   const { repo, sql } = await fixture(t, ':memory:', { digest: adapter.digest, files: adapter.storageFiles });
   const journalCount = () => sql.prepare('SELECT count(*) AS total FROM vault_image_files').get().total;
   await assert.rejects(repo.create({ ...image, decodedPayload: sample }), { code: 'protected_image' });
+  await assert.rejects(repo.create({ ...image, decodedPayload: undefined }), { code: 'protected_image' });
+  await assert.rejects(repo.create({ ...image, category: 'loyalty' }), { code: 'protected_image' });
+  await assert.rejects(repo.create({ ...image, category: 'payment' }), { code: 'protected_image' });
+  await assert.rejects(repo.create({ ...image, decodedPayload: 'https://paypal.me/fixture' }), { code: 'protected_image' });
   await assert.rejects(repo.create({ ...image, publicConfirmed: false }), { code: 'protected_image' });
   assert.deepEqual(adapter.calls, []);
   for (const code of ['image_unavailable', 'image_too_large']) {
@@ -205,6 +225,26 @@ test('image rollback and deletion journal retry failures without touching protec
   assert.equal(await repo.cleanupOrphans(), 0);
   assert.equal(adapter.files.size, 0);
   assert.equal(journalCount(), 0);
+});
+
+test('protects loyalty values and tokenized links even if the caller turns protection off', async (t) => {
+  const { repo, sql } = await fixture(t);
+  for (const [category, payload] of [['loyalty', '123456789'], ['other', 'https://example.test/?token=TEST']]) {
+    const saved = await repo.create({ ...publicText(payload), category, isSensitive: false });
+    assert.equal(saved.isSensitive, true);
+    assert.equal(sql.prepare('SELECT public_fingerprint FROM vault_qrs WHERE id = ?').get(saved.id).public_fingerprint, null);
+    await assert.rejects(repo.getPublicPayload(saved.id), { code: 'authentication_denied' });
+  }
+});
+
+test('redacts a Wi-Fi title containing the decoded password but retains a safe label', async (t) => {
+  const { repo, sql } = await fixture(t);
+  const payload = 'WIFI:T:WPA;S:Test;P:synthetic\\;secret;;';
+  const secretTitle = await repo.create({ ...input, title: 'Wi-Fi synthetic;secret', payload });
+  const publicTitle = await repo.create({ ...input, title: 'Home Wi-Fi', payload });
+  assert.equal(secretTitle.title, 'Protected QR');
+  assert.equal(publicTitle.title, 'Home Wi-Fi');
+  assert.ok(!JSON.stringify(sql.prepare('SELECT * FROM vault_qrs').all()).includes('synthetic'));
 });
 
 test('classifies password-bearing Wi-Fi, including escaped delimiters', () => {
