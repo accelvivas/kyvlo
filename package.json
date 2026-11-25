@@ -18,7 +18,8 @@
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
-    "react-native-web": "~0.21.4"
+    "react-native-web": "~0.21.4",
+    "whatwg-url-minimum": "^0.2.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -30,6 +31,7 @@
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "test:vault": "node --test tests/vault.test.cjs",
+    "test:protocols": "node --test tests/protocols.test.cjs",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",

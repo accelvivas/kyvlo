@@ -18,13 +18,7 @@ export type VaultSecurity = {
   onAppState(listener: (state: string) => void): () => void;
 };
 
-export function isPasswordWifi(payload: string): boolean {
-  const input = payload.trimStart();
-  if (!/^WIFI:/i.test(input)) return false;
-  // Honor escaped separators. Treat whitespace and escaped characters in P as password data.
-  const fields = input.slice(5).match(/(?:\\[\s\S]|[^;\\]|\\$)+/g) ?? [];
-  return fields.some((field) => /^\s*P\s*:[\s\S]+$/i.test(field));
-}
+export { isPasswordWifi } from '../utils/wifiQr';
 
 export function isVaultKey(key: unknown): key is string {
   return typeof key === 'string' && /^vault_secret_[a-z0-9-]+\.[a-z0-9-]+$/i.test(key);
