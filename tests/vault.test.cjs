@@ -214,6 +214,29 @@ test('classifies password-bearing Wi-Fi, including escaped delimiters', () => {
   assert.ok(!isPasswordWifi(String.raw`WIFI:S:Test\;P:network-name;P:;;`));
 });
 
+test('an interrupted native prompt cannot lend its success to a rapid reopen or another protected item', async (t) => {
+  const { repo, security } = await fixture(t);
+  const first = await repo.create(input);
+  const second = await repo.create(input);
+  let finish;
+  let started;
+  const promptStarted = new Promise((resolve) => { started = resolve; });
+  security.authenticate = () => new Promise((resolve) => { finish = resolve; started(); });
+  const abort = new AbortController();
+  const firstUnlock = repo.getSecret(first.id, abort.signal, () => assert.fail('Stale QR reached the viewer'));
+  await promptStarted;
+  abort.abort();
+  await assert.rejects(repo.getSecret(second.id, new AbortController().signal, () => {}), { code: 'authentication_denied' });
+  finish(true);
+  await assert.rejects(firstUnlock, { code: 'view_expired' });
+  const reopen = new AbortController();
+  let freshPrompts = 0;
+  security.authenticate = async () => { freshPrompts++; return true; };
+  await repo.getSecret(second.id, reopen.signal, () => {});
+  reopen.abort();
+  assert.equal(freshPrompts, 1);
+});
+
 test('v1 upgrade adds the journal and preserves existing rows', async (t) => {
   const { sql, db } = await fixture(t);
   sql.exec("DROP TABLE vault_secret_keys; DROP INDEX idx_vault_public_fingerprint; ALTER TABLE vault_qrs DROP COLUMN public_fingerprint; ALTER TABLE my_cards DROP COLUMN primary_link_key; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");

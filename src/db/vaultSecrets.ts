@@ -1,6 +1,7 @@
 export type VaultErrorCode =
   | 'invalid_input' | 'protected_image' | 'not_found' | 'database' | 'storage'
-  | 'cleanup_pending' | 'cancelled' | 'authentication_denied' | 'view_expired' | 'secret_unavailable'
+  | 'cleanup_pending' | 'cancelled' | 'authentication_denied' | 'authentication_unavailable'
+  | 'authentication_cancelled' | 'capture_unavailable' | 'view_expired' | 'secret_unavailable'
   | 'pin_limit' | 'duplicate' | 'image_unavailable' | 'image_too_large' | 'disk_space';
 
 export class VaultError extends Error {
@@ -14,7 +15,7 @@ export type VaultSecurity = {
   write(key: string, payload: string): Promise<void>;
   read(key: string): Promise<string | null>;
   remove(key: string): Promise<void>;
-  authenticate(): Promise<boolean>;
+  authenticate(signal: AbortSignal): Promise<boolean>;
   foreground(): boolean;
   onAppState(listener: (state: string) => void): () => void;
 };

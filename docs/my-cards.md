@@ -16,7 +16,7 @@ Schema v3 adds a checked `my_cards.primary_link_key` and copies previous selecti
 
 The QR display reads saved card data. vCard mode produces a vCard 3.0 contact with optional fields omitted when empty. Direct Link requires an explicit valid primary link, and in-app opening requires a destination preview, confirmation, and a second validation. The second device controls its own scan behavior. Opaque QR ink and a white quiet zone stay outside glass surfaces. Both modes enforce a 1 KiB payload limit.
 
-Leaving the QR, changing persona or mode, and loss of foreground or navigation focus close the reveal. `QRCardDisplay` is the integration point for the shared brightness hook from Prompt 08. This checkpoint makes no brightness changes. The card flow uses the card repository and does not read Vault data. Haptics adds no runtime permission prompt. The Expo Haptics Android library declares the normal `VIBRATE` permission in its manifest.
+Leaving the QR, changing persona or mode, and loss of foreground or navigation focus close the reveal. The viewer now uses the [shared Android brightness lease](qr-viewer-security.md). The card flow uses the card repository and does not read Vault data. Haptics adds no runtime permission prompt. The Expo Haptics Android library declares the normal `VIBRATE` permission in its manifest.
 
 ## Verification
 

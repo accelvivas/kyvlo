@@ -2,11 +2,12 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
+import { confirmVaultAuthentication } from '../utils/vaultAuthentication';
 import { vaultImageFiles } from '../utils/vaultImageFiles';
 import { createVaultRepository } from './vaultRepo';
-import type { VaultSecurity } from './vaultSecrets';
+import { expiredView, type VaultSecurity } from './vaultSecrets';
 
 const storageOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -20,18 +21,30 @@ const security: VaultSecurity = {
   },
   read: (key) => SecureStore.getItemAsync(key, storageOptions),
   remove: (key) => SecureStore.deleteItemAsync(key, storageOptions),
-  async authenticate() {
-    const result = await LocalAuthentication.authenticateAsync({
+  authenticate: (signal) => confirmVaultAuthentication(signal, async () => {
+    const [hardware, level] = await Promise.all([
+      LocalAuthentication.hasHardwareAsync(), LocalAuthentication.getEnrolledLevelAsync(),
+    ]);
+    const levels = LocalAuthentication.SecurityLevel;
+    return {
+      hardware,
+      enrolled: level === levels.BIOMETRIC_STRONG ? 'strong' : level === levels.BIOMETRIC_WEAK ? 'weak' :
+        level === levels.SECRET ? 'credential' : 'none',
+      platform: Platform.OS, androidApi: Number(Platform.Version),
+    };
+  }, (allowDeviceFallback) => {
+    if (AppState.currentState !== 'active') throw expiredView();
+    return LocalAuthentication.authenticateAsync({
       promptMessage: 'Unlock protected QR',
       biometricsSecurityLevel: 'strong',
-      disableDeviceFallback: false,
+      disableDeviceFallback: !allowDeviceFallback,
     });
-    return result.success;
-  },
+  }),
   foreground: () => AppState.currentState === 'active',
   onAppState(listener) {
     const subscription = AppState.addEventListener('change', listener);
-    return () => subscription.remove();
+    const blur = AppState.addEventListener('blur', () => listener('unfocused'));
+    return () => { subscription.remove(); blur.remove(); };
   },
 };
 

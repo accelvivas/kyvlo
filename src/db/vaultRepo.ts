@@ -15,6 +15,7 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
 }
 
 const openViews = new Map<string, () => void>();
+let promptOwner: symbol | null = null;
 
 function metadata(row: VaultQrRow): VaultQr {
   return {
@@ -265,8 +266,12 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
       const entry = await row(id);
       if (!entry || entry.is_sensitive !== 1) throw new VaultError('not_found', 'Protected QR not found.');
       if (signal.aborted || !security.foreground()) throw expiredView();
-      if (openViews.size) throw new VaultError('authentication_denied', 'Close the current protected view first.');
+      if (openViews.size || promptOwner) {
+        throw new VaultError('authentication_denied', 'Finish the current protected view or authentication prompt first.');
+      }
 
+      const nativeRequest = new AbortController();
+      const prompt = Symbol();
       let closed = false;
       let authenticating = true;
       let showing = false;
@@ -276,6 +281,7 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
         signal.removeEventListener('abort', close);
         unsubscribe();
         openViews.delete(id);
+        nativeRequest.abort();
         if (showing) {
           try { present(null); } catch { /* Never propagate renderer errors containing payloads. */ }
         }
@@ -287,7 +293,17 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
       openViews.set(id, close);
       signal.addEventListener('abort', close, { once: true });
       try {
-        const authenticated = await security.authenticate().catch(() => false);
+        promptOwner = prompt;
+        let authenticated: boolean;
+        try {
+          authenticated = await security.authenticate(nativeRequest.signal);
+        } catch (error) {
+          if (closed || signal.aborted || !security.foreground()) throw expiredView();
+          if (error instanceof VaultError) throw error;
+          throw new VaultError('authentication_denied', 'Device authentication could not be completed.');
+        } finally {
+          if (promptOwner === prompt) promptOwner = null;
+        }
         authenticating = false;
         if (closed || signal.aborted || !security.foreground()) throw expiredView();
         if (!authenticated) throw new VaultError('authentication_denied', 'Device authentication was not completed.');

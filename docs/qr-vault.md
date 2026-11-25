@@ -2,7 +2,7 @@
 
 The Vault tab shows up to three pinned shortcuts, category filters, then a virtualized list. Rows show a title and safe metadata. Protected rows use a generic title and have no image or payload thumbnail. Filters cover the collection below the pinned shortcuts. Vault actions transport only an item ID through navigation.
 
-The add sheet supports Wi-Fi, text or links, and one gallery image. Wi-Fi starts in the Wi-Fi category. Gallery selects that category when it recognizes a Wi-Fi envelope. Public vector and eligible original-image drafts have explicit previews. Protected drafts get an explanation in place of a rendered code. Public saved items can be viewed, pinned, or deleted. Protected items can be pinned and deleted. Their authenticated preview remains Prompt 08 work.
+The add sheet supports Wi-Fi, text or links, and one gallery image. Wi-Fi starts in the Wi-Fi category. Gallery selects that category when it recognizes a Wi-Fi envelope. Public vector and eligible original-image drafts have explicit previews. Protected drafts get an explanation in place of a rendered code. Saved items can be pinned and deleted. Protected viewing requires the [authenticated viewer](qr-viewer-security.md).
 
 ## Image protection policy
 

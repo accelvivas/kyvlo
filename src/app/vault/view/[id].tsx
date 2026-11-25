@@ -1,18 +1,20 @@
 import { useFocusEffect, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Image, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { GlassAction } from '@/components/common/GlassAction';
 import { leaveRoute } from '@/components/common/RecordShell';
 import { Screen } from '@/components/common/Screen';
 import { ScreenState } from '@/components/common/ScreenState';
+import { QRBrightnessGuard } from '@/components/common/QRBrightnessGuard';
 import { VectorQr } from '@/components/common/VectorQr';
 import { theme } from '@/constants/theme';
 import { createMobileVaultRepository } from '@/db/mobileVault';
 import type { VaultRepository } from '@/db/vaultRepo';
 import { VaultError } from '@/db/vaultSecrets';
 import { useForegroundRoute } from '@/hooks/useForegroundRoute';
+import { useProtectedQr } from '@/hooks/useProtectedQr';
 import { useRouteData } from '@/hooks/useRouteData';
 import type { VaultQr } from '@/types/models';
 import { routeId } from '@/utils/routeId';
@@ -50,6 +52,7 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
   const [viewing, setViewing] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const foreground = useForegroundRoute();
+  const protectedQr = useProtectedQr(repo, item.id, item.isSensitive);
   const disablePrevention = usePreventRemove(operation === 'delete' && !deleted);
 
   useFocusEffect(useCallback(() => {
@@ -71,6 +74,7 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
     if (lock.current) return;
     lock.current = true;
     setViewing(false);
+    if (item.isSensitive) protectedQr.revoke();
     setOperation('delete');
     setNotice(undefined);
     try {
@@ -116,12 +120,26 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
       item.isSensitive ? 'Protected' : item.renderType === 'image' ? 'Original image' : 'Vector QR'].join(' · ')}>
       <View style={styles.group}>
         {item.isSensitive ? (
-          <ScreenState kind="empty" title="Protected QR" detail="This code is locked. You can still pin or delete it." />
+          protectedQr.state.kind === 'unlocked' && foreground ? (
+            <>
+              <VectorQr value={protectedQr.state.payload} label="Protected QR code" boostBrightness />
+              <GlassAction label="Lock QR" primary onPress={() => protectedQr.revoke()} />
+            </>
+          ) : protectedQr.state.kind === 'authenticating' ? (
+            <ScreenState kind="loading" title="Authenticating" detail="Follow the device prompt. The QR stays locked until it succeeds." />
+          ) : (
+            <ScreenState kind={protectedQr.state.kind === 'error' ? 'error' : 'empty'} title="QR locked"
+              detail={protectedQr.state.kind === 'error' ? protectedQr.state.message : 'Authenticate on this device to show the QR.'}
+              action={{ label: 'Unlock QR', onPress: () => { void protectedQr.unlock(); } }} />
+          )
         ) : (
           <>
             <GlassAction label={viewing ? 'Hide QR' : 'Show QR'} primary onPress={() => setViewing(!viewing)} />
             {viewing && foreground && <PublicPreview item={item} repo={repo} />}
           </>
+        )}
+        {Platform.OS === 'ios' && item.isSensitive && protectedQr.state.kind !== 'unlocked' && (
+          <Text style={styles.hint}>Face ID is unavailable in Expo Go. Use your device passcode if the system offers it.</Text>
         )}
         <View style={styles.options}>
           <GlassAction label={item.isPinned ? 'Unpin' : 'Pin'} disabled={operation !== null} onPress={() => { void togglePin(); }} />
@@ -141,6 +159,7 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
 function PublicPreview({ item, repo }: { item: VaultQr; repo: VaultRepository }) {
   const [state, setState] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; value: string }>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [loadedImage, setLoadedImage] = useState(false);
   const { id, imageUri, renderType } = item;
   // The preview mounts only in the foreground and holds public content locally.
   useEffect(() => {
@@ -163,15 +182,22 @@ function PublicPreview({ item, repo }: { item: VaultQr; repo: VaultRepository })
   if (state.kind === 'error') return <ScreenState kind="error" title="QR unavailable" detail={state.message}
     action={{ label: 'Try again', onPress: () => { setState({ kind: 'loading' }); setAttempt((value) => value + 1); } }} />;
   if (renderType === 'image') return (
-    <Image source={{ uri: state.value }} resizeMode="contain" accessibilityLabel="Preserved QR image"
-      style={styles.image} onError={() => setState({ kind: 'error', message: 'This copy is unreadable. Delete it and import the original again.' })} />
+    <>
+      <Image source={{ uri: state.value }} resizeMode="contain" accessibilityLabel="Preserved QR image"
+        style={styles.image} onLoad={() => setLoadedImage(true)} onError={() => {
+          setLoadedImage(false);
+          setState({ kind: 'error', message: 'This copy is unreadable. Delete it and import the original again.' });
+        }} />
+      {loadedImage && <QRBrightnessGuard />}
+    </>
   );
-  return <VectorQr value={state.value} label="Saved QR code" />;
+  return <VectorQr value={state.value} label="Saved QR code" boostBrightness />;
 }
 
 const styles = StyleSheet.create({
   group: { marginTop: theme.spacing.lg, gap: theme.spacing.md },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
   error: { ...theme.typography.secondary, color: theme.colors.error },
+  hint: { ...theme.typography.secondary, color: theme.colors.textMuted },
   image: { width: '100%', height: 320, backgroundColor: theme.colors.qrSurface },
 });
