@@ -49,6 +49,8 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "test:gallery": "node --test tests/gallery.test.cjs",
     "start": "expo start",
     "typecheck": "tsc --noEmit",
     "test:vault": "node --test tests/vault.test.cjs",

@@ -104,18 +104,19 @@ test('CRUD, literal LIKE search, tag filters, and close/reopen preserve notes an
   }
 });
 
-test('directory returns compact results for 100 and 1000 offline contacts', async () => {
+test('directory returns compact results from an empty wallet through 1000 offline contacts', async () => {
   const { sql, db, repo } = fixture();
   try {
     await migrateDatabase(db);
-    for (const [start, end] of [[0, 100], [100, 1000]]) {
+    assert.deepEqual(await repo.directory(), []);
+    for (const [start, end] of [[0, 3], [3, 50], [50, 100], [100, 500], [500, 1000]]) {
       for (let i = start; i < end; i++) {
         await repo.create({ fullName: 'Contact ' + String(i).padStart(4, '0'), categoryTag: i % 2 ? 'Work' : 'Personal' }, true);
       }
       const results = await repo.directory();
       assert.equal(results.length, end);
       assert.equal(results[0].full_name, 'Contact 0000');
-      assert.equal((await repo.directory('contact', 'Work')).length, end / 2);
+      assert.equal((await repo.directory('contact', 'Work')).length, Math.floor(end / 2));
     }
   } finally { sql.close(); }
 });

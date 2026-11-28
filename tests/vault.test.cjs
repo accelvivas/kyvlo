@@ -14,7 +14,7 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(outputText, filename);
 };
 
-const { migrateDatabase } = require('../src/db/client.ts');
+const { DATABASE_VERSION, migrateDatabase } = require('../src/db/client.ts');
 const { createVaultRepository } = require('../src/db/vaultRepo.ts');
 const { isPasswordWifi, VaultError } = require('../src/db/vaultSecrets.ts');
 const { decodedGalleryQr, prepareVaultDraft } = require('../src/utils/vaultDraft.ts');
@@ -61,6 +61,48 @@ const image = { renderType: 'image', category: 'other', title: 'Public original'
   decodedPayload: 'https://example.test/public', publicConfirmed: true };
 const { isVaultPickerImage, managedVaultImageName } = require('../src/utils/vaultImagePaths.ts');
 const { selectVaultCollection, vaultSummary } = require('../src/utils/vaultCollection.ts');
+
+test('an unavailable database stops startup before any migration writes', async () => {
+  let enteredTransaction = false;
+  await assert.rejects(migrateDatabase({
+    execAsync: async () => {},
+    getFirstAsync: async () => { throw new Error('fixture database unavailable'); },
+    withTransactionAsync: async () => { enteredTransaction = true; },
+  }), /fixture database unavailable/);
+  assert.equal(enteredTransaction, false);
+});
+
+test('a failed v6 migration rolls back its schema change and can be retried', async (t) => {
+  const { db, sql, repo } = await fixture(t);
+  const saved = await repo.create({ ...publicText('offline payment'), category: 'payment', title: 'GCash' });
+  sql.exec('ALTER TABLE vault_qrs DROP COLUMN payment_brand; PRAGMA user_version = 5;');
+  const version = () => sql.prepare('PRAGMA user_version').get().user_version;
+  const failedDb = { ...db, async execAsync(query) {
+    if (query.includes('ADD COLUMN payment_brand')) {
+      await db.execAsync(query.split('PRAGMA user_version')[0]);
+      throw new Error('fixture migration write failed');
+    }
+    await db.execAsync(query);
+  } };
+  await assert.rejects(migrateDatabase(failedDb), /fixture migration write failed/);
+  assert.equal(version(), 5);
+  assert.equal(sql.prepare('PRAGMA table_info(vault_qrs)').all().some((column) => column.name === 'payment_brand'), false);
+  await migrateDatabase(db);
+  assert.equal(version(), DATABASE_VERSION);
+  assert.deepEqual(await repo.get(saved.id), saved);
+});
+
+test('missing Vault rows produce a not-found result without opening protected storage', async (t) => {
+  const { db, security } = await fixture(t);
+  let touchedSecurity = false;
+  const markAccess = async () => { touchedSecurity = true; return null; };
+  const repo = createVaultRepository(db, { ...security, read: markAccess, authenticate: markAccess });
+  const id = 'missing-vault-entry';
+  assert.equal(await repo.get(id), null);
+  await assert.rejects(repo.updatePin(id, true), { code: 'not_found' });
+  await assert.rejects(repo.getPublicPayload(id), { code: 'authentication_denied' });
+  assert.equal(touchedSecurity, false);
+});
 
 test('payment logo is explicitly assigned and leaves the protected record intact', async (t) => {
   const { repo, sql } = await fixture(t);
@@ -187,8 +229,8 @@ test('pinning is capped during rapid writes and persists across restart without 
   assert.equal(ordered.some(({ id }) => id === rows[1].id), false);
 });
 
-test('list partitioning handles 0, 1, 15 and 150 records without repeating pinned shortcuts', () => {
-  for (const count of [0, 1, 15, 150]) {
+test('list partitioning handles 0 to 150 records without repeating pinned shortcuts', () => {
+  for (const count of [0, 1, 15, 20, 100, 150]) {
     const rows = Array.from({ length: count }, (_, index) => ({
       id: 'row-' + index, isPinned: index < 4, category: index % 2 ? 'wifi' : 'other',
     }));
