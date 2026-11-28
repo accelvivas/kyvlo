@@ -1,6 +1,6 @@
 # QR Vault
 
-The Vault tab shows up to three pinned shortcuts, category filters, then a virtualized list. Rows show a title and safe metadata. Protected rows display the saved title and keep image and payload thumbnails hidden. Filters cover the collection below the pinned shortcuts. Vault actions transport only an item ID through navigation.
+The Vault tab shows category filters and an optional saved-title search above a virtualized list. Matching pins appear first, with up to three pins total. Each card displays its title, category, and protection status. Long-press a card or use its screen-reader action to manage the pin. Opening a card passes only its item ID to the existing viewer. The list displays metadata and category icons, with no QR thumbnails.
 
 The add sheet supports Wi-Fi, text or links, and one gallery image. Wi-Fi starts in the Wi-Fi category. Gallery selects that category when it recognizes a Wi-Fi envelope. Public vector and eligible original-image drafts have explicit previews. Protected drafts get an explanation in place of a rendered code. Saved items can be pinned and deleted. Protected viewing requires the [authenticated viewer](qr-viewer-security.md).
 
@@ -8,7 +8,7 @@ The add sheet supports Wi-Fi, text or links, and one gallery image. Wi-Fi starts
 
 - The system picker grants access to one selected still image. The app checks the local URI, file signature, size, and dimensions before calling `Camera.scanFromURLAsync(uri, ['qr'])`. Supported files are PNG, JPEG, WebP and HEIF when the device can read them, capped at 12 MiB and 24 megapixels.
 - A single decoded code defaults to vector. Vector encodes the value without any original branding or framing. The persistent image option preserves the picker-provided bytes and aspect ratio without cropping. The picker or OS can still provide a converted representation.
-- A preserved copy is plaintext in app documents. Saving it requires explicit confirmation that the entire image is public. Wi-Fi images, detected private payloads, and private payment screenshots cannot be preserved. Payment image preservation requires one decoded HTTPS link without a query or fragment and the same public confirmation. Other eligible public images can be preserved when the decoder returns zero matches. Multiple matches or a decoder error require choosing another image. Software cannot establish that arbitrary screenshot contents are public.
+- A preserved copy is plaintext in app documents. The existing policy allows it only in Other, for a full-image decode of an eligible public HTTPS link without a query or fragment, and after explicit confirmation that the entire image is public. Undecoded images and payment, Wi-Fi, and loyalty originals are ineligible. The code alone cannot establish whether the surrounding image is public.
 - Wi-Fi passwords, recognized payment payload formats, vCards and manually marked private vectors use SecureStore. Protected rows have no image URI or content fingerprint. The picker can create an OS-managed cache copy. KYVLO attempts to remove its identifiable picker cache copy after use and never copies a blocked image to documents.
 
 ## Storage, failures and permissions

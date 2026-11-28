@@ -1,11 +1,13 @@
-import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
 import { CardAction } from '@/components/cards/CardVisuals';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { GlassSurface } from '@/components/common/GlassSurface';
+import { getBrandAsset, type BrandId } from '@/constants/brandAssets';
 import { theme } from '@/constants/theme';
 
 const icons = {
@@ -18,30 +20,43 @@ const icons = {
 const enter = FadeInDown.duration(190).reduceMotion(ReduceMotion.System);
 const sheetFinish = { tint: theme.cardDeck.frost, fallback: theme.colors.surface };
 
-export function ScanReviewSheet({ title, icon, children, onClose, onScanAgain, busy = false }: {
-  title: string; icon?: keyof typeof icons; children: ReactNode; onClose: () => void; onScanAgain?: () => void; busy?: boolean;
+export function ScanReviewSheet({ title, icon, brand, children, onClose, onScanAgain, busy = false }: {
+  title: string; icon?: keyof typeof icons; brand?: BrandId; children: ReactNode;
+  onClose: () => void; onScanAgain?: () => void; busy?: boolean;
 }) {
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  function focusHeading() {
+    const node = heading.current;
+    if (node && Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+  }
+
   return (
-    <Modal visible transparent animationType="none" presentationStyle="overFullScreen" onRequestClose={() => { if (!busy) onClose(); }}>
+    <Modal visible transparent animationType="none" presentationStyle="overFullScreen" onShow={focusHeading}
+      onRequestClose={() => { if (!busy) onClose(); }}>
       <SafeAreaView style={styles.page} accessibilityViewIsModal>
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Animated.View entering={enter} style={styles.container}>
             <GlassSurface variant="modal" radius={26} blurEnabled intensity="soft" finish={sheetFinish} style={styles.sheet}>
               <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.scroll}>
                 <View style={styles.content}>
-                  {icon && <View importantForAccessibility="no-hide-descendants" style={styles.icon}>
-                    <Svg width={24} height={24} viewBox="0 0 24 24" aria-hidden>
-                      <Path d={icons[icon]} fill="none" stroke={theme.colors.focus} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-                    </Svg>
-                  </View>}
-                  <Text style={styles.eyebrow}>{onScanAgain ? 'SCAN RESULT' : 'EXTERNAL DESTINATION'}</Text>
-                  <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+                  <View style={styles.header}>
+                    <View style={styles.heading}>
+                      {getBrandAsset(brand, 'destination') ? <BrandLogo brand={brand} size="medium" /> : icon &&
+                      <View importantForAccessibility="no-hide-descendants" style={styles.icon}>
+                        <Svg width={24} height={24} viewBox="0 0 24 24" aria-hidden>
+                          <Path d={icons[icon]} fill="none" stroke={theme.colors.focus} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+                        </Svg>
+                      </View>}
+                      <Text ref={heading} accessible accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>{title}</Text>
+                    </View>
+                    {onScanAgain && <CardAction label="Close scan result" icon="close" compact disabled={busy} onPress={onClose} />}
+                  </View>
                   {children}
                 </View>
               </ScrollView>
               <View style={styles.actions}>
-                {onScanAgain && <CardAction label="Scan Again" icon="qr" disabled={busy} onPress={onScanAgain} style={styles.action} />}
-                <CardAction label={onScanAgain ? 'Close review' : 'Cancel'} disabled={busy} onPress={onClose} style={styles.action} />
+                {onScanAgain ? <CardAction label="Scan Again" icon="qr" disabled={busy} onPress={onScanAgain} style={styles.action} /> :
+                  <CardAction label="Cancel" disabled={busy} onPress={onClose} style={styles.action} />}
               </View>
             </GlassSurface>
           </Animated.View>
@@ -58,9 +73,10 @@ const styles = StyleSheet.create({
   sheet: { flexShrink: 1 },
   scroll: { padding: theme.spacing.comfortable },
   content: { gap: theme.spacing.compact },
-  eyebrow: { ...theme.typography.caption, color: theme.colors.focus, fontWeight: '700', letterSpacing: 1 },
-  title: { ...theme.typography.title, color: theme.colors.text },
-  icon: { alignSelf: 'flex-start', padding: theme.spacing.compact, borderRadius: theme.radius.lg,
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm },
+  heading: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
+  title: { ...theme.typography.title, color: theme.colors.text, flexShrink: 1 },
+  icon: { padding: theme.spacing.sm, borderRadius: theme.radius.lg,
     backgroundColor: theme.glass.primaryTint, borderWidth: 1, borderColor: theme.glass.border },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, padding: theme.spacing.compact,
     borderTopWidth: 1, borderTopColor: theme.glass.border },

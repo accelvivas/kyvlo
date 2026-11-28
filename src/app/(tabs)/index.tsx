@@ -186,7 +186,8 @@ function CardSharing({ card, pending, saveMode }: { card: MyCard; pending: boole
         </View>}
       {error && !selecting && <Text accessibilityLiveRegion="polite" style={styles.error}>Couldn’t save the selection. Try again.</Text>}
       {foreground && showing && !selecting && qr.status === 'VALID' &&
-        <QRCardDisplay value={qr.value} mode={card.defaultMode} name={card.fullName} onClose={() => setShowing(false)} />}
+        <QRCardDisplay value={qr.value} mode={card.defaultMode} name={card.fullName} platform={primary?.key}
+          onClose={() => setShowing(false)} />}
       {foreground && selecting && (
         <Modal transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={() => { if (!pending) setSelecting(false); }}>
           <SafeAreaView style={styles.backdrop} edges={['top', 'bottom', 'left', 'right']} accessibilityViewIsModal>

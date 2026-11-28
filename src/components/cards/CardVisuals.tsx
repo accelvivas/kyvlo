@@ -20,6 +20,16 @@ const paths = {
   swipe: 'm8 8 4-4 4 4m-8 8 4 4 4-4',
   wifi: 'M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01',
   gallery: 'M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 6M16 8h.01',
+  torch: 'm13 2-9 12h7l-1 8 10-12h-7l1-8Z',
+  close: 'm6 6 12 12M18 6 6 18',
+  plus: 'M12 5v14M5 12h14',
+  search: 'M15 15l5 5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  payment: 'M4 6h16v13H4zM4 10h16m-12 5h4M8 6V4h8v2',
+  loyalty: 'm12 3 2.7 5.7 6.3.8-4.6 4.4 1.1 6.1L12 17l-5.5 3 1.1-6.1L3 9.5l6.3-.8Z',
+  more: 'M5 12h.01m7 0h.01m7 0h.01',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3',
+  pin: 'M8 3h8l-1 7 3 3v2H6v-2l3-3zm4 12v6',
 };
 export type CardIconName = keyof typeof paths;
 
@@ -44,7 +54,7 @@ export function CardAction({ label, icon, onPress, appearance = 'glass', disable
         entering={selected ? FadeIn.duration(160).reduceMotion(ReduceMotion.System) : undefined}>
         <Svg width="100%" height="100%">
           <Defs><LinearGradient id="action" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={theme.cardDeck.actionHighlight} /><Stop offset=".45" stopColor={theme.cardDeck.actionBlue} />
+            <Stop offset={0} stopColor={theme.cardDeck.actionHighlight} /><Stop offset={0.45} stopColor={theme.cardDeck.actionBlue} />
             <Stop offset="1" stopColor={theme.cardDeck.actionShade} />
           </LinearGradient></Defs>
           <Rect width="100%" height="100%" fill="url(#action)" opacity={primary ? 1 : 0.68} />
@@ -62,8 +72,8 @@ export function DeckAtmosphere() {
     <Svg width="100%" height="100%" viewBox="0 0 400 860" preserveAspectRatio="xMidYMin slice">
       <Defs>
         <RadialGradient id="ambient">
-          <Stop offset="0" stopColor={theme.colors.accent} stopOpacity=".34" />
-          <Stop offset=".52" stopColor={theme.cardDeck.actionShade} stopOpacity=".22" />
+          <Stop offset={0} stopColor={theme.colors.accent} stopOpacity={0.34} />
+          <Stop offset={0.52} stopColor={theme.cardDeck.actionShade} stopOpacity={0.22} />
           <Stop offset="1" stopColor={theme.cardDeck.actionShade} stopOpacity="0" />
         </RadialGradient>
       </Defs>

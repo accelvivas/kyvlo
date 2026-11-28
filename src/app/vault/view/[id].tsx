@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Image, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { GlassAction } from '@/components/common/GlassAction';
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { CardAction } from '@/components/cards/CardVisuals';
 import { GlassSurface } from '@/components/common/GlassSurface';
 import { QRBadge, QRHeading, QRPresentation } from '@/components/common/QRPresentation';
@@ -15,11 +16,12 @@ import { VectorQr } from '@/components/common/VectorQr';
 import { theme } from '@/constants/theme';
 import { createMobileVaultRepository } from '@/db/mobileVault';
 import type { VaultRepository } from '@/db/vaultRepo';
+import { qrProfilePlatform } from '@/utils/scanDestination';
 import { VaultError } from '@/db/vaultSecrets';
 import { useForegroundRoute } from '@/hooks/useForegroundRoute';
 import { useProtectedQr } from '@/hooks/useProtectedQr';
 import { useRouteData } from '@/hooks/useRouteData';
-import type { VaultQr } from '@/types/models';
+import type { PaymentBrand, VaultQr } from '@/types/models';
 import { routeId } from '@/utils/routeId';
 import { utf8Bytes } from '@/utils/protocolResult';
 import { resolveVaultImage } from '@/utils/vaultImageFiles';
@@ -46,11 +48,11 @@ function VaultRecord({ id }: { id: string }) {
     detail="Try reading from local storage again." action={{ label: 'Try again', onPress: retry }} /></Screen>;
   if (!result.value) return <Missing />;
   return <Item item={result.value} repo={repo}
-    onPin={(updated) => updateReady(() => updated)} />;
+    onUpdate={(updated) => updateReady(() => updated)} />;
 }
 
-function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onPin: (item: VaultQr) => void }) {
-  const [operation, setOperation] = useState<'pin' | 'delete' | 'cleanup' | null>(null);
+function Item({ item, repo, onUpdate }: { item: VaultQr; repo: VaultRepository; onUpdate: (item: VaultQr) => void }) {
+  const [operation, setOperation] = useState<'pin' | 'delete' | 'cleanup' | 'brand' | null>(null);
   const lock = useRef(false);
   const [notice, setNotice] = useState<string>();
   const [viewing, setViewing] = useState(false);
@@ -69,8 +71,18 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
     lock.current = true;
     setOperation('pin');
     setNotice(undefined);
-    try { onPin(await repo.updatePin(item.id, !item.isPinned)); confirmCardSave(); }
+    try { onUpdate(await repo.updatePin(item.id, !item.isPinned)); confirmCardSave(); }
     catch (error) { setNotice(error instanceof VaultError ? error.message : 'Couldn’t change the pin. Try again.'); }
+    finally { lock.current = false; setOperation(null); }
+  }
+
+  async function setPaymentBrand(brand: PaymentBrand | null) {
+    if (lock.current || (item.paymentBrand ?? null) === brand) return;
+    lock.current = true;
+    setOperation('brand');
+    setNotice(undefined);
+    try { onUpdate(await repo.setPaymentBrand(item.id, brand)); }
+    catch { setNotice('Couldn’t save the display logo. Try again.'); }
     finally { lock.current = false; setOperation(null); }
   }
 
@@ -154,12 +166,19 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
           </>}
         </GlassSurface>
         {!item.isSensitive && viewing && foreground && (
-          <QRPresentation eyebrow={category.toUpperCase() + ' · ' + format.toUpperCase()} title={item.title}
-            detail="Scan this code with another device." onClose={() => setViewing(false)}>
-            <PublicPreview item={item} repo={repo} />
-          </QRPresentation>
+          <PublicPreview item={item} repo={repo} onClose={() => setViewing(false)} />
         )}
         <Text style={styles.section}>Manage code</Text>
+        {item.category === 'payment' && <View style={styles.brandSettings}>
+          <Text style={styles.section}>Display logo</Text>
+          <Text style={styles.hint}>Choose a logo for this saved QR. Your choice does not verify its issuer.</Text>
+          <View style={styles.options}>
+            {([{ id: null, label: 'Generic' }, { id: 'gcash', label: 'GCash' }, { id: 'gotyme', label: 'GoTyme' }] as const).map(({ id, label }) =>
+              <CardAction key={label} label={label} selected={(item.paymentBrand ?? null) === id} disabled={operation !== null}
+                trailing={id ? <BrandLogo brand={id} placement="payment" framed={false} fallback="payment" /> : undefined}
+                onPress={() => { void setPaymentBrand(id); }} />)}
+          </View>
+        </View>}
         <View style={styles.options}>
           <GlassAction label={item.isPinned ? 'Unpin' : 'Pin'} disabled={operation !== null} onPress={() => { void togglePin(); }} />
           <GlassAction label="Delete code" disabled={operation !== null} onPress={() => {
@@ -175,7 +194,7 @@ function Item({ item, repo, onPin }: { item: VaultQr; repo: VaultRepository; onP
   );
 }
 
-function PublicPreview({ item, repo }: { item: VaultQr; repo: VaultRepository }) {
+function PublicPreview({ item, repo, onClose }: { item: VaultQr; repo: VaultRepository; onClose: () => void }) {
   const [state, setState] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; value: string }>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [loadedImage, setLoadedImage] = useState(false);
@@ -197,20 +216,31 @@ function PublicPreview({ item, repo }: { item: VaultQr; repo: VaultRepository })
     return () => { active = false; };
   }, [id, imageUri, renderType, repo, attempt]);
 
-  if (state.kind === 'loading') return <ScreenState kind="loading" title="Preparing preview" />;
-  if (state.kind === 'error') return <ScreenState kind="error" title="QR unavailable" detail={state.message}
-    action={{ label: 'Try again', onPress: () => { setState({ kind: 'loading' }); setAttempt((value) => value + 1); } }} />;
-  if (renderType === 'image') return (
-    <>
+  const category = VAULT_CATEGORIES[item.category];
+  const format = renderType === 'image' ? 'Original image' : 'Vector QR';
+  const brand = state.kind === 'ready' && renderType === 'vector' ? qrProfilePlatform(state.value) : undefined;
+
+  function preview() {
+    if (state.kind === 'loading') return <ScreenState kind="loading" title="Preparing preview" />;
+    if (state.kind === 'error') return <ScreenState kind="error" title="QR unavailable" detail={state.message}
+      action={{ label: 'Try again', onPress: () => { setState({ kind: 'loading' }); setAttempt((value) => value + 1); } }} />;
+    if (renderType === 'image') return <>
       <Image source={{ uri: state.value }} resizeMode="contain" accessibilityLabel="Preserved QR image"
         style={styles.image} onLoad={() => setLoadedImage(true)} onError={() => {
           setLoadedImage(false);
           setState({ kind: 'error', message: 'This copy is unreadable. Delete it and import the original again.' });
         }} />
       {loadedImage && <QRBrightnessGuard />}
-    </>
+    </>;
+    return <VectorQr value={state.value} label="Saved QR code" boostBrightness />;
+  }
+
+  return (
+    <QRPresentation eyebrow={category.toUpperCase() + ' · ' + format.toUpperCase()} title={item.title}
+      brand={brand} detail="Scan this code with another device." onClose={onClose}>
+      {preview()}
+    </QRPresentation>
   );
-  return <VectorQr value={state.value} label="Saved QR code" boostBrightness />;
 }
 
 const styles = StyleSheet.create({
@@ -220,6 +250,7 @@ const styles = StyleSheet.create({
   panelTitle: { ...theme.typography.heading, color: theme.colors.text, textAlign: 'center' },
   section: { ...theme.typography.heading, color: theme.colors.text },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
+  brandSettings: { gap: theme.spacing.sm },
   error: { ...theme.typography.secondary, color: theme.colors.error },
   hint: { ...theme.typography.secondary, color: theme.colors.textMuted, textAlign: 'center' },
   image: { width: '100%', height: 320, backgroundColor: theme.colors.qrSurface },

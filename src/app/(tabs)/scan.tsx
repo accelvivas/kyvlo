@@ -1,17 +1,19 @@
 import { Camera, CameraView } from 'expo-camera';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useContext, useRef, useState } from 'react';
-import { AppState, Linking, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Link, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useContext, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassAction } from '@/components/common/GlassAction';
+import { CardAction, CardIcon, DeckAtmosphere } from '@/components/cards/CardVisuals';
+import { GlassSurface } from '@/components/common/GlassSurface';
 import { GlassTabContext } from '@/components/common/GlassTabScene';
-import { Screen } from '@/components/common/Screen';
 import { ScreenState } from '@/components/common/ScreenState';
+import { ScannerGuides } from '@/components/scan/ScannerGuides';
 import { ScanResult } from '@/components/scan/ScanResult';
 import { theme } from '@/constants/theme';
 import { VaultError } from '@/db/vaultSecrets';
 import { useForegroundRoute } from '@/hooks/useForegroundRoute';
+import { confirmCardSave } from '@/utils/cardHaptics';
 import { classifyQr } from '@/utils/qrClassifier';
 import { canMountScanner, createScanSession } from '@/utils/scanSession';
 import { scannedQrPayload } from '@/utils/scannedQrPayload';
@@ -32,16 +34,22 @@ export default function ScanScreen() {
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraFailed, setCameraFailed] = useState(false);
   const [torch, setTorch] = useState(false);
-  const [targetHeight, setTargetHeight] = useState(0);
   const [notice, setNotice] = useState<string>();
+  const [galleryRetry, setGalleryRetry] = useState<'retry' | 'crop'>();
+  const [readingPhoto, setReadingPhoto] = useState(false);
   const route = useRef(false);
+  const heading = useRef<ComponentRef<typeof Text>>(null);
   const permissionRevision = useRef(0);
   const busyPermission = useRef(false);
   const galleryDecode = useRef<AbortController | null>(null);
   const foreground = useForegroundRoute();
   const tab = useContext(GlassTabContext);
   const { width, height } = useWindowDimensions();
-  const target = Math.min(300, Math.floor(width * 0.72), Math.floor(height * 0.38), Math.floor(targetHeight));
+  const insets = useSafeAreaInsets();
+  const compact = height < 720;
+  const horizontal = compact ? theme.spacing.md : theme.spacing.lg;
+  const finderSize = Math.floor(Math.min(440, width - insets.left - insets.right - horizontal * 2, Math.max(180, height * 0.51)));
+  const bottomInset = tab?.bottomInset ?? insets.bottom;
 
   const refreshPermission = useCallback(async () => {
     const revision = ++permissionRevision.current;
@@ -73,7 +81,10 @@ export default function ScanScreen() {
       setReview(null);
       setCameraReady(false);
       setTorch(false);
-      if (gate.current().phase !== 'gallery') setNotice(undefined);
+      if (gate.current().phase !== 'gallery') {
+        setNotice(undefined);
+        setGalleryRetry(undefined);
+      }
     });
     return () => {
       route.current = false;
@@ -85,6 +96,7 @@ export default function ScanScreen() {
       setCameraReady(false);
       setTorch(false);
       setNotice(undefined);
+      setGalleryRetry(undefined);
     };
   }, [gate, refreshPermission]));
 
@@ -110,24 +122,35 @@ export default function ScanScreen() {
     setTorch(false);
     setCameraReady(false);
     setNotice(undefined);
-    setReview({ ticket, result: classifyQr(payload) });
+    setGalleryRetry(undefined);
+    const result = classifyQr(payload);
+    if (result.status === 'VALID') confirmCardSave();
+    setReview({ ticket, result });
   }
 
   function scanAgain() {
     setReview(null);
     setNotice(undefined);
+    setGalleryRetry(undefined);
     setCameraFailed(false);
     setCameraReady(false);
     setTorch(false);
     setSession(gate.scanAgain());
   }
 
-  function closeReview() {
-    setReview(null);
-    setSession(gate.interrupt());
+  function resumeAfterReview(ticket: number) {
+    if (!gate.isReview(ticket)) return;
+    scanAgain();
+    // Wait for the native modal to dismiss before returning assistive focus to the scanner.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const node = heading.current;
+      if (node && stillActive() && gate.current().phase === 'camera') {
+        AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
+      }
+    }));
   }
 
-  async function scanGallery() {
+  async function scanGallery(crop = false) {
     if (!stillActive()) return;
     const started = gate.beginGallery();
     if (!started) return;
@@ -135,14 +158,19 @@ export default function ScanScreen() {
     setCameraReady(false);
     setTorch(false);
     setNotice(undefined);
+    setGalleryRetry(undefined);
+    setReadingPhoto(false);
     let image: GalleryImage | null = null;
     let controller: AbortController | undefined;
     try {
-      image = await pickVaultGalleryImage();
+      image = await pickVaultGalleryImage({ crop });
       const active = image && await waitForGalleryForeground() && stillActive() &&
         gate.current().phase === 'gallery' && gate.current().ticket === started.ticket;
       controller = new AbortController();
-      if (active) galleryDecode.current = controller;
+      if (active) {
+        galleryDecode.current = controller;
+        setReadingPhoto(true);
+      }
       const result = active && image ? await detectVaultGalleryImage(image, controller.signal) : undefined;
       const payload = stillActive() && !controller.signal.aborted && result?.kind === 'one' ? result.payload : undefined;
       const finished = gate.finishGallery(started.ticket, Boolean(payload));
@@ -150,15 +178,15 @@ export default function ScanScreen() {
       setSession(finished);
       if (payload) present(finished.ticket, payload);
       else if (stillActive() && result && result.kind !== 'one' && result.kind !== 'cancelled') {
-        setNotice(result.kind === 'multiple' || result.kind === 'none'
-          ? 'Choose a photo with one clearly visible QR code, or crop it first.'
-          : galleryDetectionMessage(result));
+        setNotice(galleryDetectionMessage(result));
+        setGalleryRetry(result.kind === 'multiple' || result.kind === 'none' ? 'crop' : 'retry');
       }
     } catch (error) {
       const finished = gate.finishGallery(started.ticket, false);
       if (finished && route.current) {
         setSession(finished);
         setNotice(error instanceof VaultError ? error.message : 'Couldn’t read that image.');
+        setGalleryRetry('retry');
       }
     } finally {
       if (galleryDecode.current === controller) galleryDecode.current = null;
@@ -169,121 +197,192 @@ export default function ScanScreen() {
   const showCamera = canMountScanner({
     foreground, granted: permission?.granted === true, available: available && !cameraFailed, phase: session.phase,
   });
-  const galleryAction = <GlassAction label={session.phase === 'gallery' ? 'Reading photo…' : 'Scan from gallery'}
-    disabled={session.phase === 'gallery'} onPress={() => { void scanGallery(); }} />;
   const currentReview = review && foreground && session.phase === 'review' ? review : null;
+  const detected = currentReview?.result.status === 'VALID';
+  const galleryBusy = session.phase === 'gallery';
+  const status = detected ? 'QR code detected' :
+    currentReview ? 'Scan complete' :
+      galleryBusy ? (readingPhoto ? 'Reading QR from image…' : 'Choose a photo with a QR code') :
+        showCamera ? (cameraReady ? 'Position a QR code within the frame' : 'Starting camera…') : undefined;
 
-  if (showCamera) return (
-    <View style={styles.camera}>
-      <CameraView
-        key={session.ticket}
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        enableTorch={torch}
-        barcodeScannerSettings={qrOnly}
-        onCameraReady={() => {
-          if (stillActive() && gate.current().ticket === session.ticket) setCameraReady(true);
-        }}
-        onMountError={() => {
-          if (!stillActive() || gate.current().ticket !== session.ticket) return;
-          setTorch(false);
-          setCameraReady(false);
-          setCameraFailed(true);
-          setNotice(torch ? 'Camera interrupted. Retry with the torch off.' : 'Couldn’t start the camera.');
-        }}
-        onBarcodeScanned={(event) => {
-          if (event.type !== 'qr') return;
-          const accepted = gate.capture(session.ticket, stillActive());
-          if (!accepted) return;
-          setSession(accepted);
-          present(accepted.ticket, scannedQrPayload(event));
-        }}
-      />
-      <SafeAreaView pointerEvents="box-none" edges={['top', 'left', 'right']}
-        style={[styles.overlay, { paddingBottom: (tab?.bottomInset ?? 0) + theme.spacing.sm }]}>
-        <Text accessibilityRole="header" style={styles.cameraTitle}>Scan QR</Text>
-        <View pointerEvents="none" style={styles.targetArea}
-          onLayout={({ nativeEvent }) => setTargetHeight(nativeEvent.layout.height)}>
-          {target >= theme.spacing.xxl && <View accessible={false} importantForAccessibility="no-hide-descendants"
-            style={{ width: target, height: target }}>
-            <View style={[styles.corner, styles.topLeft]} />
-            <View style={[styles.corner, styles.topRight]} />
-            <View style={[styles.corner, styles.bottomLeft]} />
-            <View style={[styles.corner, styles.bottomRight]} />
-          </View>}
-        </View>
-        <View style={styles.controls}>
-          <Text accessibilityLiveRegion="polite" style={styles.instruction}>
-            {notice || (cameraReady ? 'Align a QR code inside the frame.' : 'Starting camera…')}
-          </Text>
-          <View style={styles.actions}>
-            <GlassAction label={torch ? 'Turn torch off' : 'Request torch'} disabled={!cameraReady} selected={torch}
-              onPress={() => { setNotice(torch ? undefined : 'Torch availability depends on your rear camera.'); setTorch(!torch); }} />
-            {galleryAction}
-          </View>
-        </View>
-      </SafeAreaView>
-    </View>
-  );
+  function cameraFallback() {
+    if (currentReview || galleryBusy) return null;
+    if (session.phase === 'paused') return <ScreenState kind="empty" title="Scanner paused" detail="Start a new scan when you’re ready."
+      action={{ label: 'Scan again', onPress: scanAgain }} />;
+    if (cameraFailed) return <ScreenState kind="error" title="Camera couldn’t start" detail="Retry or use a photo from your gallery."
+      action={{ label: 'Retry camera', onPress: scanAgain }} />;
+    if (!available) return <ScreenState kind="empty" title="Camera unavailable"
+      detail={Platform.OS === 'web' ? 'Open Kyvlo on Android or iOS to scan with the camera or gallery.' : 'You can still scan a QR from your gallery.'}
+      action={Platform.OS === 'web' ? undefined : { label: 'Check again', onPress: () => { void refreshPermission(); } }} />;
+    if (!permission || permissionBusy) return <ScreenState kind="loading" title="Checking camera access" />;
+    if (!permission.granted && !permission.canAskAgain) return <ScreenState kind="permission-denied" title="Camera access blocked"
+      detail="Allow camera access in your device settings, or scan a photo."
+      action={{ label: 'Open settings', onPress: () => {
+        void Linking.openSettings().catch(() => setNotice('Couldn’t open settings. Open them from your device.'));
+      } }} />;
+    if (!permission.granted) return <ScreenState kind="permission-denied"
+      title={permission.status === 'undetermined' ? 'Allow camera access' : 'Camera access denied'}
+      detail="Kyvlo uses the camera to read QR codes in this tab. You can also scan a photo."
+      action={{ label: permission.status === 'undetermined' ? 'Allow camera' : 'Try permission again',
+        onPress: () => { void requestPermission(); } }} />;
+    return null;
+  }
 
   return (
-    <Screen variant="tab" title="Scan QR" captureForTabBlur={false}>
-      <View style={styles.fallback}>
-        {session.phase === 'gallery' ? <ScreenState kind="loading" title="Reading photo" /> :
-          session.phase === 'paused' ? <ScreenState kind="empty" title="Scanner paused" detail="Start a new scan when you’re ready."
-            action={{ label: 'Scan Again', onPress: scanAgain }} /> :
-          session.phase === 'review' ? null :
-          cameraFailed ? <ScreenState kind="error" title="Camera couldn’t start" detail="Retry or use a photo from your gallery."
-            action={{ label: 'Retry camera', onPress: scanAgain }} /> :
-          !available ? <ScreenState kind="empty" title="Camera unavailable" detail="Use the gallery if this device can select photos."
-            action={Platform.OS === 'web' ? undefined : { label: 'Check again', onPress: () => { void refreshPermission(); } }} /> :
-          !permission || permissionBusy ? <ScreenState kind="loading" title="Checking camera access" /> :
-          !permission.granted && !permission.canAskAgain ? <ScreenState kind="permission-denied" title="Camera access blocked"
-            detail="Allow camera access in your device settings, or scan a photo."
-            action={{ label: 'Open settings', onPress: () => {
-              void Linking.openSettings().catch(() => setNotice('Couldn’t open settings. Open them from your device.'));
-            } }} /> :
-          !permission.granted ? <ScreenState kind="permission-denied"
-            title={permission.status === 'undetermined' ? 'Allow camera access' : 'Camera access denied'}
-            detail="Camera access is used only to scan a QR in this tab. You can also scan a photo."
-            action={{ label: permission.status === 'undetermined' ? 'Allow camera' : 'Try permission again',
-              onPress: () => { void requestPermission(); } }} /> : null}
-        {notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
-        {session.phase !== 'review' && galleryAction}
-      </View>
+    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <DeckAtmosphere />
+      <ScrollView style={styles.scroll} scrollIndicatorInsets={{ bottom: bottomInset }}
+        contentContainerStyle={{ paddingHorizontal: horizontal, paddingTop: compact ? theme.spacing.compact : theme.spacing.md,
+          paddingBottom: bottomInset + theme.spacing.lg }}>
+        <View style={[styles.content, { maxWidth: finderSize, gap: compact ? theme.spacing.md : theme.spacing.lg }]}
+          accessibilityElementsHidden={!!currentReview} importantForAccessibility={currentReview ? 'no-hide-descendants' : 'auto'}>
+          <View style={styles.header}>
+            <View style={styles.masthead}>
+              <Text accessibilityLabel="Kyvlo" style={styles.wordmark}>KYVLO</Text>
+              <View style={styles.tools}>
+                <CardAction label={torch ? 'Turn flashlight off' : 'Turn flashlight on'} icon="torch" compact
+                  disabled={!showCamera || !cameraReady} selected={torch} onPress={() => {
+                    setNotice(torch ? undefined : 'Flashlight availability depends on your rear camera.');
+                    setGalleryRetry(undefined);
+                    setTorch(!torch);
+                  }} />
+                <CardAction label="Scan from gallery" icon="gallery" compact disabled={galleryBusy || Platform.OS === 'web'}
+                  onPress={() => { void scanGallery(); }} />
+              </View>
+            </View>
+            <Text ref={heading} accessible accessibilityRole="header" style={styles.title}>Scan</Text>
+            <View style={styles.accent} />
+            <Text style={styles.description}>Scan QR codes to open links, review Wi-Fi settings, or save them to your QR Vault.</Text>
+          </View>
+          <View style={styles.reader}>
+            <View style={[styles.frame, showCamera || currentReview ? { height: finderSize } : { minHeight: finderSize }]}>
+              {showCamera && (
+                <CameraView
+                  key={session.ticket}
+                  style={StyleSheet.absoluteFill}
+                  facing="back"
+                  enableTorch={torch}
+                  barcodeScannerSettings={qrOnly}
+                  onCameraReady={() => {
+                    if (stillActive() && gate.current().ticket === session.ticket) setCameraReady(true);
+                  }}
+                  onMountError={() => {
+                    if (!stillActive() || gate.current().ticket !== session.ticket) return;
+                    setTorch(false);
+                    setCameraReady(false);
+                    setCameraFailed(true);
+                    setGalleryRetry(undefined);
+                    setNotice(torch ? 'Camera interrupted. Retry with the flashlight off.' : 'Couldn’t start the camera.');
+                  }}
+                  onBarcodeScanned={(event) => {
+                    if (event.type !== 'qr') return;
+                    const accepted = gate.capture(session.ticket, stillActive());
+                    if (!accepted) return;
+                    setSession(accepted);
+                    present(accepted.ticket, scannedQrPayload(event));
+                  }}
+                />
+              )}
+              {!showCamera && !currentReview && <View style={styles.placeholder}>
+                <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.scanIcon}>
+                  <CardIcon name={galleryBusy ? 'gallery' : 'qr'} size={theme.icon.lg} color={theme.colors.focus} />
+                </View>
+                {galleryBusy ? <ScreenState kind="loading" title={readingPhoto ? 'Reading photo' : 'Opening gallery'} /> : cameraFallback()}
+              </View>}
+              <ScannerGuides size={finderSize} state={detected ? 'detected' : showCamera && cameraReady ? 'active' : 'waiting'} />
+              <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.frameEdge, detected && styles.detected]} />
+            </View>
+            {status && <GlassSurface variant="quiet" radius={24} style={styles.status}>
+              <View style={styles.statusContent}>
+                <View style={[styles.dot, showCamera && cameraReady && styles.readyDot, detected && styles.successDot]} />
+                <Text accessibilityLiveRegion="polite" style={styles.statusText}>{status}</Text>
+              </View>
+            </GlassSurface>}
+            {notice && <GlassSurface variant="quiet" radius={16}>
+              <View style={styles.notice}>
+                <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{notice}</Text>
+                {galleryRetry && <View style={styles.retryActions}>
+                  <CardAction label="Choose another photo" icon="gallery" onPress={() => { void scanGallery(); }} />
+                  {galleryRetry === 'crop' && <CardAction label="Choose and crop" onPress={() => { void scanGallery(true); }} />}
+                </View>}
+              </View>
+            </GlassSurface>}
+          </View>
+          <View style={styles.quickActions}>
+            <ScanShortcut label="QR Vault" icon="professional" href="/vault" />
+            <View style={styles.divider} />
+            <ScanShortcut label="Create QR" icon="plus" href="/vault/add" push />
+          </View>
+        </View>
+      </ScrollView>
       {currentReview && (
         <ScanResult key={currentReview.ticket} result={currentReview.result}
           isCurrent={() => stillActive() && gate.isReview(currentReview.ticket)}
-          onClose={() => { if (gate.isReview(currentReview.ticket)) closeReview(); }}
-          onScanAgain={() => { if (gate.isReview(currentReview.ticket)) scanAgain(); }} />
+          onClose={() => resumeAfterReview(currentReview.ticket)}
+          onScanAgain={() => resumeAfterReview(currentReview.ticket)} />
       )}
-    </Screen>
+    </SafeAreaView>
+  );
+}
+
+function ScanShortcut({ label, icon, href, push }: { label: string; icon: 'professional' | 'plus'; href: Href; push?: boolean }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={styles.shortcutColumn}>
+      <Link href={href} asChild push={push}>
+        <Pressable accessibilityRole="link" accessibilityLabel={label}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}>
+          <GlassSurface variant="quiet" radius={25} style={[styles.shortcutIcon, icon === 'plus' && styles.createIcon, focused && styles.focus]}>
+            <View style={styles.foreground}><CardIcon name={icon} size={theme.icon.lg} /></View>
+          </GlassSurface>
+          <Text style={styles.shortcutLabel}>{label}</Text>
+        </Pressable>
+      </Link>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  camera: { flex: 1, backgroundColor: theme.camera.dark },
-  overlay: { flex: 1, paddingHorizontal: theme.spacing.lg },
-  cameraTitle: {
-    ...theme.typography.largeTitle, color: theme.colors.text, alignSelf: 'flex-start',
-    backgroundColor: theme.camera.dark, borderRadius: theme.radius.md, overflow: 'hidden',
-    padding: theme.spacing.sm, marginTop: theme.spacing.sm,
-  },
-  targetArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  corner: {
-    position: 'absolute', width: theme.spacing.lg, height: theme.spacing.lg,
-    borderColor: theme.camera.bright, borderRadius: theme.radius.sm,
-  },
-  topLeft: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3 },
-  topRight: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3 },
-  bottomLeft: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3 },
-  bottomRight: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3 },
-  controls: { gap: theme.spacing.sm, alignItems: 'center' },
-  instruction: {
-    ...theme.typography.body, color: theme.colors.text, backgroundColor: theme.camera.dark,
-    textAlign: 'center', padding: theme.spacing.sm, borderRadius: theme.radius.md, overflow: 'hidden',
-  },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: theme.spacing.xs },
-  fallback: { marginTop: theme.spacing.md, alignItems: 'flex-start', gap: theme.spacing.sm },
-  notice: { ...theme.typography.body, color: theme.colors.error },
+  screen: { flex: 1, backgroundColor: theme.colors.background },
+  scroll: { flex: 1 },
+  content: { alignSelf: 'center', width: '100%' },
+  header: { gap: theme.spacing.sm },
+  masthead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm },
+  wordmark: { flexShrink: 1, fontSize: 25, fontWeight: '900', letterSpacing: -1.4, color: theme.colors.brandMark },
+  tools: { flexDirection: 'row', gap: theme.spacing.sm },
+  title: { ...theme.typography.largeTitle, fontSize: 34, color: theme.colors.text },
+  accent: { height: 3, width: theme.spacing.xl, borderRadius: theme.radius.sm, backgroundColor: theme.colors.accent },
+  description: { ...theme.typography.body, color: theme.colors.textMuted },
+  reader: { gap: theme.spacing.compact },
+  frame: { position: 'relative', backgroundColor: theme.camera.frame, borderRadius: theme.spacing.xl,
+    overflow: 'hidden', justifyContent: 'center' },
+  frameEdge: { borderRadius: theme.spacing.xl, borderWidth: 1.5, borderColor: theme.camera.stroke,
+    borderRightColor: theme.cardDeck.protectedStroke },
+  detected: { borderColor: theme.camera.confirmed, borderRightColor: theme.camera.confirmed },
+  placeholder: { margin: theme.spacing.xl, padding: theme.spacing.md, borderRadius: theme.radius.lg,
+    backgroundColor: theme.camera.frame, alignSelf: 'center' },
+  scanIcon: { alignSelf: 'flex-start', padding: theme.spacing.sm, borderRadius: theme.radius.lg,
+    backgroundColor: theme.cardDeck.control, borderWidth: theme.border.width, borderColor: theme.glass.border },
+  status: { alignSelf: 'center', maxWidth: '100%' },
+  statusContent: { paddingHorizontal: theme.spacing.md, paddingVertical: theme.spacing.compact, flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'center', gap: theme.spacing.sm, zIndex: 1 },
+  statusText: { ...theme.typography.secondary, color: theme.colors.text, textAlign: 'center', flexShrink: 1 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.camera.guide },
+  readyDot: { backgroundColor: theme.camera.beam },
+  successDot: { backgroundColor: theme.camera.confirmed },
+  notice: { gap: theme.spacing.compact, padding: theme.spacing.compact, zIndex: 1 },
+  noticeText: { ...theme.typography.body, color: theme.colors.textMuted },
+  retryActions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
+  quickActions: { flexDirection: 'row', alignItems: 'center', paddingVertical: theme.spacing.sm },
+  divider: { width: theme.border.width, height: theme.spacing.xxl, backgroundColor: theme.glass.border },
+  shortcutColumn: { flex: 1, minWidth: 0 },
+  shortcut: { width: '100%', alignItems: 'center', paddingHorizontal: theme.spacing.xs, gap: theme.spacing.sm },
+  shortcutIcon: { width: 50, height: 50, alignSelf: 'center', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: theme.cardDeck.control },
+  createIcon: { borderWidth: theme.border.width, borderColor: theme.cardDeck.protectedStroke, backgroundColor: theme.cardDeck.protectedSurface },
+  focus: { borderWidth: 2, borderColor: theme.colors.focus },
+  foreground: { zIndex: 1 },
+  pressed: { opacity: 0.72 },
+  shortcutLabel: { ...theme.typography.secondary, color: theme.colors.text, textAlign: 'center' },
 });

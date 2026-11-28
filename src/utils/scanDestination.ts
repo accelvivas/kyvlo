@@ -1,30 +1,42 @@
-import type { LinkDestination } from './urlSecurity';
+import { SOCIAL_LABELS, type SocialPreset } from '../constants/socials';
+import { validateExternalUrl, type LinkDestination } from './urlSecurity';
 
-const profiles: readonly [string, readonly string[], RegExp][] = [
-  ['Facebook', ['facebook.com', 'm.facebook.com', 'fb.com'], /^\/(?:profile\.php\?id=\d+|[^/?#]+)(?:[/?#]|$)/],
-  ['Messenger', ['m.me'], /^\/[\w.]+(?:[/?#]|$)/],
-  ['Messenger', ['messenger.com'], /^\/t\/[\w.]+(?:[/?#]|$)/],
-  ['Instagram', ['instagram.com'], /^\/[\w.]+(?:[/?#]|$)/],
-  ['TikTok', ['tiktok.com'], /^\/@[\w.]+(?:[/?#]|$)/],
-  ['LinkedIn', ['linkedin.com'], /^\/(?:in|company)\/[\w%-]+(?:[/?#]|$)/],
-  ['GitHub', ['github.com'], /^\/[\w-]+(?:[/?#]|$)/],
-  ['Steam', ['steamcommunity.com'], /^\/(?:id|profiles)\/[\w-]+(?:[/?#]|$)/],
-  ['Discord', ['discord.com'], /^\/(?:users|invite)\/[\w-]+(?:[/?#]|$)/],
-  ['Discord', ['discord.gg'], /^\/[\w-]+(?:[/?#]|$)/],
+const profiles: readonly [SocialPreset, readonly string[], RegExp][] = [
+  ['facebook', ['facebook.com', 'm.facebook.com', 'fb.com'], /^\/(?:profile\.php\?id=\d+|[^/?#]+)(?:[/?#]|$)/],
+  ['messenger', ['m.me'], /^\/[\w.]+(?:[/?#]|$)/],
+  ['messenger', ['messenger.com'], /^\/t\/[\w.]+(?:[/?#]|$)/],
+  ['instagram', ['instagram.com'], /^\/[\w.]+(?:[/?#]|$)/],
+  ['tiktok', ['tiktok.com'], /^\/@[\w.]+(?:[/?#]|$)/],
+  ['linkedin', ['linkedin.com'], /^\/(?:in|company)\/[\w%-]+(?:[/?#]|$)/],
+  ['github', ['github.com'], /^\/[\w-]+(?:[/?#]|$)/],
+  ['steam', ['steamcommunity.com'], /^\/(?:id|profiles)\/[\w-]+(?:[/?#]|$)/],
+  ['discord', ['discord.com'], /^\/(?:users|invite)\/[\w-]+(?:[/?#]|$)/],
+  ['discord', ['discord.gg'], /^\/[\w-]+(?:[/?#]|$)/],
 ];
+
+function httpsHostAndPath(destination: LinkDestination) {
+  if (destination.scheme !== 'https' || destination.idn || destination.preview !== destination.hostname) return;
+  return { host: destination.hostname.replace(/^www\./, ''), path: destination.href.replace(/^https:\/\/[^/?#]+/, '') };
+}
+
+export function scanProfilePlatform(destination: LinkDestination): SocialPreset | undefined {
+  const location = httpsHostAndPath(destination);
+  if (!location) return;
+  return profiles.find(([, hosts, pattern]) => hosts.includes(location.host) && pattern.test(location.path))?.[0];
+}
+
+export function qrProfilePlatform(value: string): SocialPreset | undefined {
+  const result = validateExternalUrl(value);
+  if (result.status === 'VALID') return scanProfilePlatform(result.value);
+}
 
 export function describeScanDestination(destination: LinkDestination): { kind: 'website' | 'social' | 'payment' | 'contact'; title: string } {
   if (destination.scheme === 'mailto') return { kind: 'contact', title: 'Email address detected' };
   if (destination.scheme === 'tel') return { kind: 'contact', title: 'Phone number detected' };
-  if ('hostname' in destination && destination.scheme === 'https' && destination.preview === destination.hostname) {
-    const host = destination.hostname.replace(/^www\./, '');
-    const path = destination.href.replace(/^https:\/\/[^/?#]+/, '');
-    if (host === 'paypal.me' && /^\/[a-z0-9]+(?:[/?#]|$)/i.test(path)) {
-      return { kind: 'payment', title: 'PayPal.Me payment link' };
-    }
-    const profile = profiles.find(([, hosts, pattern]) => hosts.includes(host) && pattern.test(path));
-    if (profile) return { kind: 'social', title: profile[0] + ' link detected' };
-  }
+  const location = httpsHostAndPath(destination);
+  if (location?.host === 'paypal.me' && /^\/[a-z0-9]+(?:[/?#]|$)/i.test(location.path)) return { kind: 'payment', title: 'PayPal.Me payment link' };
+  const platform = scanProfilePlatform(destination);
+  if (platform) return { kind: 'social', title: SOCIAL_LABELS[platform] + ' link detected' };
   return { kind: 'website', title: 'Website detected' };
 }
 

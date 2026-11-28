@@ -60,6 +60,39 @@ const publicText = (value) => ({ renderType: 'vector', title: 'Public QR', categ
 const image = { renderType: 'image', category: 'other', title: 'Public original', sourceUri: 'file:///picker/screenshot.png',
   decodedPayload: 'https://example.test/public', publicConfirmed: true };
 const { isVaultPickerImage, managedVaultImageName } = require('../src/utils/vaultImagePaths.ts');
+const { selectVaultCollection, vaultSummary } = require('../src/utils/vaultCollection.ts');
+
+test('payment logo is explicitly assigned and leaves the protected record intact', async (t) => {
+  const { repo, sql } = await fixture(t);
+  const item = await repo.create({ ...publicText('opaque payment'), title: 'GCash', category: 'payment' });
+  assert.equal(item.paymentBrand, undefined);
+  const read = () => sql.prepare('SELECT payload_ref, title, is_sensitive FROM vault_qrs WHERE id = ?').get(item.id);
+  const before = read();
+  await repo.setPaymentBrand(item.id, 'gcash');
+  assert.equal(vaultSummary((await repo.list())[0]).paymentBrand, 'gcash');
+  assert.deepEqual(read(), before);
+  await assert.rejects(repo.getPublicPayload(item.id), { code: 'authentication_denied' });
+  await repo.setPaymentBrand(item.id, null);
+  assert.equal((await repo.get(item.id)).paymentBrand, undefined);
+  const other = await repo.create(publicText('another record'));
+  await assert.rejects(repo.setPaymentBrand(other.id, 'gotyme'), { code: 'invalid_input' });
+});
+
+test('Vault filters and title search include matching pins once and expose metadata only', () => {
+  const rows = [
+    { id: 'pay', title: 'Élan Pay', category: 'payment', isPinned: true, isSensitive: true },
+    { id: 'wifi', title: 'Wi-Fi', category: 'wifi', isPinned: true, isSensitive: true },
+    { id: 'loyalty', title: 'Wallet ID', category: 'loyalty', isPinned: false, isSensitive: true },
+    { id: 'image', title: 'Screenshot', category: 'other', isPinned: false, isSensitive: false },
+  ].map((record) => vaultSummary({ ...record, renderType: 'vector', imageUri: 'file:///private.png', payload: 'private' }));
+  const ids = (collection) => [...collection.pinned, ...collection.items].map(({ id }) => id);
+  assert.deepEqual(ids(selectVaultCollection(rows, 'all', '')), ['pay', 'wifi', 'loyalty', 'image']);
+  for (const row of rows) assert.deepEqual(ids(selectVaultCollection(rows, row.category, '')), [row.id]);
+  assert.deepEqual(ids(selectVaultCollection(rows, 'payment', '  e\u0301lan  ')), ['pay']);
+  assert.deepEqual(ids(selectVaultCollection(rows, 'wifi', 'Élan')), []);
+  assert.deepEqual(ids(selectVaultCollection(rows, 'all', 'private')), []);
+  assert.deepEqual(Object.keys(rows[0]), ['id', 'title', 'category', 'isPinned', 'isSensitive', 'renderType']);
+});
 
 test('confines image copy and deletion paths to exact app-owned directories', () => {
   const cache = 'file:///app/cache/';
@@ -292,10 +325,10 @@ test('an interrupted native prompt cannot lend its success to a rapid reopen or 
 
 test('v1 upgrade adds the journal and preserves existing rows', async (t) => {
   const { sql, db } = await fixture(t);
-  sql.exec("DROP TABLE vault_secret_keys; DROP INDEX idx_vault_public_fingerprint; ALTER TABLE vault_qrs DROP COLUMN public_fingerprint; ALTER TABLE my_cards DROP COLUMN primary_link_key; ALTER TABLE saved_contacts DROP COLUMN relationship_tag; ALTER TABLE saved_contacts DROP COLUMN vcard_details_json; ALTER TABLE saved_contacts DROP COLUMN search_key; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
+  sql.exec("DROP TABLE vault_secret_keys; DROP INDEX idx_vault_public_fingerprint; ALTER TABLE vault_qrs DROP COLUMN public_fingerprint; ALTER TABLE my_cards DROP COLUMN primary_link_key; ALTER TABLE saved_contacts DROP COLUMN relationship_tag; ALTER TABLE saved_contacts DROP COLUMN vcard_details_json; ALTER TABLE saved_contacts DROP COLUMN search_key; ALTER TABLE vault_qrs DROP COLUMN payment_brand; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
   await migrateDatabase(db);
   await migrateDatabase(db);
-  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 5);
+  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 6);
   assert.equal(sql.prepare('SELECT title FROM my_cards WHERE sort_order = 0').get().title, 'Keep');
   assert.equal(sql.prepare('SELECT count(*) AS total FROM vault_secret_keys').get().total, 0);
 });

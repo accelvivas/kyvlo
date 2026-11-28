@@ -3,10 +3,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { GlassAction } from '@/components/common/GlassAction';
 import { leaveRoute } from '@/components/common/RecordShell';
 import { Screen } from '@/components/common/Screen';
 import { ScreenState } from '@/components/common/ScreenState';
+import type { SocialPreset } from '@/constants/socials';
 import { theme } from '@/constants/theme';
 import { createCardsRepository } from '@/db/cardsRepo';
 import { useRouteData } from '@/hooks/useRouteData';
@@ -38,7 +40,7 @@ function MissingCard() {
     action={{ label: 'Go back', onPress: () => leaveRoute('/') }} /></Screen>;
 }
 
-type Field = { key: CardField; label: string; keyboard?: KeyboardTypeOptions };
+type Field = { key: CardField; label: string; keyboard?: KeyboardTypeOptions; brand?: SocialPreset };
 
 function identityFields(persona: Persona): Field[] {
   const fields: Field[] = [{ key: 'name', label: PERSONA_DETAILS[persona].name }];
@@ -53,9 +55,9 @@ function identityFields(persona: Persona): Field[] {
 
 function socialFields(persona: Persona): Field[] {
   return PERSONA_DETAILS[persona].socials.flatMap((platform): Field[] => platform === 'discord' ? [
-    { key: 'discord', label: 'Discord username' },
+    { key: 'discord', label: 'Discord username', brand: platform },
     { key: 'discordId', label: 'Discord user ID', keyboard: 'number-pad' },
-  ] : [{ key: platform, label: SOCIAL_LABELS[platform] + ' handle' }]);
+  ] : [{ key: platform, label: SOCIAL_LABELS[platform] + ' handle', brand: platform }]);
 }
 
 function CardEditor({ card, save }: { card: MyCard; save: (input: UpdateCardInput) => Promise<MyCard> }) {
@@ -105,12 +107,15 @@ function CardEditor({ card, save }: { card: MyCard; save: (input: UpdateCardInpu
     }
   }
 
-  function renderField({ key, label, keyboard }: Field) {
+  function renderField({ key, label, keyboard, brand }: Field) {
     const error = submitted || touched[key] ? errors[key] : undefined;
     const naturalText = key === 'name' || key === 'subtitle';
     return (
       <View key={key} style={styles.field}>
-        <Text style={styles.label}>{label}{key === 'name' ? ' · Required' : ''}</Text>
+        <View style={styles.labelRow}>
+          {brand && <BrandLogo brand={brand} placement="editor" framed={false} fallback="social" />}
+          <Text style={styles.label}>{label}{key === 'name' ? ' · Required' : ''}</Text>
+        </View>
         <TextInput
           accessibilityLabel={label + (key === 'name' ? ', required' : '')}
           editable={!saving}
@@ -157,7 +162,8 @@ const styles = StyleSheet.create({
   group: { gap: theme.spacing.md, marginTop: theme.spacing.lg, marginBottom: theme.spacing.md },
   heading: { ...theme.typography.heading, color: theme.colors.text },
   field: { gap: theme.spacing.xs },
-  label: { ...theme.typography.secondary, color: theme.colors.text },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  label: { ...theme.typography.secondary, color: theme.colors.text, flexShrink: 1 },
   hint: { ...theme.typography.secondary, color: theme.colors.textMuted },
   error: { ...theme.typography.secondary, color: theme.colors.error },
   input: {

@@ -4,9 +4,11 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { getBrandAsset, type BrandId, type BrandPlacement } from '@/constants/brandAssets';
 import { theme } from '@/constants/theme';
 import { CardAction } from '@/components/cards/CardVisuals';
 
+import { BrandLogo } from './BrandLogo';
 import { GlassSurface } from './GlassSurface';
 
 const lockPath = 'M7 10V7a5 5 0 0 1 10 0v3M4 10h16v11H4zM12 14v3';
@@ -31,10 +33,12 @@ export function QRBadge({ locked = false }: { locked?: boolean }) {
   </View>;
 }
 
-export function QRPresentation({ title, eyebrow, detail, children, actions, onClose, closeLabel = 'Close QR', protectedTone, embedded }: {
+export function QRPresentation({ title, eyebrow, detail, children, actions, onClose, closeLabel = 'Close QR', protectedTone, embedded,
+  brand, brandPlacement = 'destination' }: {
   title: string; eyebrow: string; detail?: string; children: ReactNode; actions?: ReactNode; onClose: () => void;
-  closeLabel?: string; protectedTone?: boolean; embedded?: boolean;
+  closeLabel?: string; protectedTone?: boolean; embedded?: boolean; brand?: BrandId; brandPlacement?: BrandPlacement;
 }) {
+  const logo = protectedTone ? undefined : getBrandAsset(brand, brandPlacement);
   const content = <>
     <StatusBar style="light" />
     <SafeAreaView style={styles.page} edges={embedded ? ['bottom', 'left', 'right'] : undefined} accessibilityViewIsModal={!embedded}>
@@ -42,8 +46,8 @@ export function QRPresentation({ title, eyebrow, detail, children, actions, onCl
       <ScrollView style={styles.viewport} contentContainerStyle={styles.scroll}>
         <View style={styles.content}>
           <View style={styles.header}>
-            <QRBadge locked={protectedTone} />
-            <QRHeading eyebrow={eyebrow} title={title} detail={detail} protectedTone={protectedTone} />
+            {logo ? <BrandLogo brand={brand} placement={brandPlacement} size="medium" fallback="qr" /> : <QRBadge locked={protectedTone} />}
+            <QRHeading eyebrow={logo ? eyebrow + ' · ' + logo.label : eyebrow} title={title} detail={detail} protectedTone={protectedTone} />
           </View>
           <View style={styles.stage}>{children}</View>
           <GlassSurface variant="quiet" radius={20} blurEnabled={!protectedTone} intensity="soft"

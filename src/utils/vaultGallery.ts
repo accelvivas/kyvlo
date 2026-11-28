@@ -11,12 +11,12 @@ import { VAULT_IMAGE_PIXELS } from './vaultPolicy';
 
 export type GalleryImage = PickedImage & { canPreserveFormat: boolean };
 
-export async function pickVaultGalleryImage(): Promise<GalleryImage | null> {
+export async function pickVaultGalleryImage({ crop = false } = {}): Promise<GalleryImage | null> {
   if (Platform.OS === 'web') throw new VaultError('image_unavailable', 'Gallery QR import is available on Android and iOS.');
   let uri: string | undefined;
   try {
     const picked = await launchImageLibraryAsync({
-      mediaTypes: ['images'], allowsEditing: false, allowsMultipleSelection: false,
+      mediaTypes: ['images'], allowsEditing: crop, allowsMultipleSelection: false,
       quality: 1, exif: false, base64: false,
     });
     const asset = selectedGalleryAsset(picked);

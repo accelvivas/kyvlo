@@ -1,4 +1,4 @@
-import { normalizeSocial, type SocialPreset } from '../constants/socials';
+import { normalizeSocial, SOCIAL_LABELS, type SocialPreset } from '../constants/socials';
 import { PERSONAS, type CardPrimaryLink, type MyCard, type Persona, type SocialLink, type UpdateCardInput } from '../types/models';
 import { CONTROL, failure, utf8Bytes, valid } from './protocolResult';
 import { validateExternalUrl } from './urlSecurity';
@@ -10,10 +10,7 @@ export const PERSONA_DETAILS = {
   gaming: { label: 'Gaming', name: 'Gamer tag', socials: ['discord', 'steam'] },
 } as const satisfies Record<Persona, { label: string; name: string; socials: readonly SocialPreset[] }>;
 
-export const SOCIAL_LABELS: Record<SocialPreset, string> = {
-  linkedin: 'LinkedIn', github: 'GitHub', facebook: 'Facebook', messenger: 'Messenger',
-  instagram: 'Instagram', tiktok: 'TikTok', discord: 'Discord', steam: 'Steam',
-};
+export { SOCIAL_LABELS } from '../constants/socials';
 
 export type CardField = 'name' | 'subtitle' | 'phone' | 'email' | 'portfolio' | SocialPreset | 'discordId';
 export type CardDraft = Partial<Record<CardField, string>>;

@@ -12,7 +12,7 @@ require.extensions['.ts'] = (module, filename) => {
 
 const { createScanSession, canMountScanner, scanDisplayText, openConfirmedScanLink } = require('../src/utils/scanSession.ts');
 const { classifyQr } = require('../src/utils/qrClassifier.ts');
-const { describeScanDestination } = require('../src/utils/scanDestination.ts');
+const { describeScanDestination, qrProfilePlatform } = require('../src/utils/scanDestination.ts');
 const { scannedQrPayload } = require('../src/utils/scannedQrPayload.ts');
 const { decodedGalleryQr } = require('../src/utils/vaultDraft.ts');
 
@@ -95,6 +95,48 @@ test('recognizes checksummed structured payment data without supplying a launch 
   assert.equal(classifyQr(fixture.replace('9F12', '0000')).status, 'UNSUPPORTED');
   assert.equal(classifyQr('000201junk63040000').status, 'UNSUPPORTED');
   assert.equal(classifyQr('upi://pay').status, 'UNSUPPORTED');
+});
+
+test('branding uses validated HTTPS platform identifiers and leaves ambiguous QR content generic', () => {
+  assert.equal(qrProfilePlatform('https://www.instagram.com/kyvlo'), 'instagram');
+  assert.equal(qrProfilePlatform('https://discord.com/users/123456789012345678'), 'discord');
+  assert.equal(qrProfilePlatform('https://m.me/kyvlo'), 'messenger');
+  for (const value of ['https://instagram.com.example.test/kyvlo', 'https://instagram.com:8443/kyvlo',
+    'https://instagram.com@other.test/kyvlo', 'https://discord.com/redirect', 'http://m.me/kyvlo',
+    'GCash', 'Maya', 'GoTyme', '00020101021126080004TEST53036085802PH63049F12']) {
+    assert.equal(qrProfilePlatform(value), undefined, value);
+  }
+});
+
+test('brand registry bundles valid local images and honors surface-specific usage', () => {
+  const images = [];
+  require.extensions['.png'] = (module, filename) => { module.exports = images.push(filename); };
+  require.extensions['.jpg'] = require.extensions['.png'];
+  let getBrandAsset;
+  try { ({ getBrandAsset } = require('../src/constants/brandAssets.ts')); }
+  finally { delete require.extensions['.png']; delete require.extensions['.jpg']; }
+
+  for (const brand of ['facebook', 'messenger', 'instagram', 'linkedin', 'discord']) {
+    const { source } = getBrandAsset(brand, 'profile');
+    const png = fs.readFileSync(images[source - 1]);
+    assert.match(images[source - 1], new RegExp(brand + '\\.png$'));
+    assert.equal(png.toString('ascii', 1, 4), 'PNG');
+    assert.equal(Math.max(png.readUInt32BE(16), png.readUInt32BE(20)), 240);
+  }
+  assert.ok(getBrandAsset('instagram', 'destination'));
+  assert.ok(getBrandAsset('discord', 'editor'));
+  assert.equal(getBrandAsset('linkedin', 'editor'), undefined);
+  assert.equal(getBrandAsset('messenger', 'destination'), undefined);
+  for (const [brand, file] of [['github', 'GIthub.png'], ['tiktok', 'Tiktok.png'], ['steam', 'Steam.png']]) {
+    assert.ok(images[getBrandAsset(brand, 'profile').source - 1].endsWith(file));
+  }
+  for (const [brand, file] of [['gcash', 'GCash.jpg'], ['gotyme', 'GoTyme.jpg']]) {
+    assert.ok(images[getBrandAsset(brand, 'payment').source - 1].endsWith(file));
+    assert.equal(getBrandAsset(brand, 'destination'), undefined);
+  }
+  for (const unknown of ['gcash', 'maya', 'gotyme', '__proto__', 'constructor', '']) {
+    assert.equal(getBrandAsset(unknown, 'profile'), undefined);
+  }
 });
 
 test('all four formats classify and invalid protocols stay inert', () => {

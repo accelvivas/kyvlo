@@ -4,7 +4,7 @@ import type { Persona } from '../types/models';
 import { contactSearchKey } from '../utils/contactSearch';
 
 export const DATABASE_NAME = 'kyvlo.db';
-export const DATABASE_VERSION = 5;
+export const DATABASE_VERSION = 6;
 
 export type RepositoryErrorCode = 'invalid_input' | 'not_found' | 'conflict' | 'data_corruption' | 'database';
 
@@ -149,6 +149,13 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
           [contactSearchKey(row.full_name, row.relationship_tag, row.note, row.socials_json), row.id]);
       }
       await db.execAsync('PRAGMA user_version = 5;');
+    }
+    if (currentVersion < 6) {
+      await db.execAsync(`
+        ALTER TABLE vault_qrs ADD COLUMN payment_brand TEXT DEFAULT NULL
+          CHECK (payment_brand IS NULL OR (category = 'payment' AND payment_brand IN ('gcash', 'gotyme')));
+        PRAGMA user_version = 6;
+      `);
     }
   });
 }

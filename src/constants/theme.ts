@@ -40,6 +40,17 @@ export const theme = {
     actionBlue: '#145ACA',
     actionShade: '#123E8D',
   },
+  vault: {
+    cardTint: 'rgba(26, 40, 63, 0.76)',
+    cardStroke: 'rgba(159, 190, 236, 0.33)',
+    facet: 'rgba(148, 184, 239, 0.08)',
+    accent: {
+      payment: '#60ADFF',
+      wifi: '#71D9F6',
+      loyalty: '#C2A6FF',
+      other: '#ACC1DC',
+    },
+  },
   typography: {
     largeTitle: { fontSize: 28, fontWeight: '700' },
     title: { fontSize: 24, fontWeight: '600' },
@@ -59,6 +70,14 @@ export const theme = {
     inputHeight: 48,
     inputPadding: 12,
   },
-  camera: { dark: '#080A0E', bright: '#F8FAFC', guide: '#667487' },
+  camera: {
+    dark: '#080A0E',
+    bright: '#F8FAFC',
+    guide: '#667487',
+    beam: '#38C8F4',
+    confirmed: '#86E7C1',
+    frame: '#101B2D',
+    stroke: 'rgba(131, 181, 255, 0.50)',
+  },
   qr: { quietZoneModules: 4 },
 } as const;

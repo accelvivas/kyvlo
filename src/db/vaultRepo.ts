@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { CreateVaultQrInput, UpdateVaultQrInput, VaultQr, VaultQrRow } from '../types/models';
+import type { CreateVaultQrInput, PaymentBrand, UpdateVaultQrInput, VaultQr, VaultQrRow } from '../types/models';
 import { canPreserveVaultImage, needsVaultProtection, safeVaultTitle, VAULT_PIN_LIMIT, VAULT_QR_BYTES } from '../utils/vaultPolicy';
 import { CONTROL, utf8Bytes } from '../utils/protocolResult';
 import { assertId, assertStoredTimestamp, createId, qrCategory, storedBoolean, storedQrCategory, storedRenderType, text } from './validation';
@@ -26,6 +26,8 @@ function metadata(row: VaultQrRow): VaultQr {
     imageUri: row.is_sensitive === 1 ? null : row.image_uri,
     isSensitive: storedBoolean(row.is_sensitive, 'is_sensitive'),
     isPinned: storedBoolean(row.is_pinned, 'is_pinned'),
+    ...(row.category === 'payment' && (row.payment_brand === 'gcash' || row.payment_brand === 'gotyme')
+      ? { paymentBrand: row.payment_brand } : {}),
     createdAt: assertStoredTimestamp(row.created_at, 'created_at'),
   };
 }
@@ -195,6 +197,7 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
       is_sensitive: data.sensitive ? 1 : 0,
       is_pinned: previous?.is_pinned ?? (pinned ? 1 : 0),
       created_at: previous?.created_at ?? new Date().toISOString(),
+      payment_brand: data.category === 'payment' ? previous?.payment_brand ?? null : null,
     };
     if (plan) {
       await db.runAsync('INSERT INTO vault_image_files (uri) VALUES (?)', plan.uri);
@@ -219,8 +222,8 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
       checkCancelled();
       if (previous) {
         const result = await db.runAsync(
-          'UPDATE vault_qrs SET title = ?, category = ?, render_type = ?, payload_ref = ?, image_uri = ?, is_sensitive = ?, public_fingerprint = ? WHERE id = ?',
-          [saved.title, saved.category, saved.render_type, saved.payload_ref, saved.image_uri, saved.is_sensitive, fingerprint, id],
+          'UPDATE vault_qrs SET title = ?, category = ?, render_type = ?, payload_ref = ?, image_uri = ?, is_sensitive = ?, public_fingerprint = ?, payment_brand = ? WHERE id = ?',
+          [saved.title, saved.category, saved.render_type, saved.payload_ref, saved.image_uri, saved.is_sensitive, fingerprint, saved.payment_brand ?? null, id],
         );
         if (result.changes !== 1) throw new VaultError('not_found', 'The vault item no longer exists.');
       } else {
@@ -355,6 +358,15 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
       const payload = await readPayload(entry);
       if (isPasswordWifi(payload)) throw new VaultError('authentication_denied', 'This QR requires protected storage.');
       return payload;
+    })),
+    setPaymentBrand: (id: string, brand: PaymentBrand | null) => shield(() => serialize(async () => {
+      const entry = await row(id);
+      if (!entry) throw new VaultError('not_found', 'Vault item not found.');
+      if (entry.category !== 'payment' || (brand !== null && brand !== 'gcash' && brand !== 'gotyme')) {
+        throw new VaultError('invalid_input', 'Choose a supported logo for a payment QR.');
+      }
+      await db.runAsync('UPDATE vault_qrs SET payment_brand = ? WHERE id = ?', [brand, id]);
+      return metadata({ ...entry, payment_brand: brand });
     })),
     updatePin: (id: string, isPinned: boolean) => shield(() => serialize(async () => {
       const entry = await row(id);

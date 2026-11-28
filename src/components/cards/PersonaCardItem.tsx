@@ -2,7 +2,9 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { BrandLogo } from '@/components/common/BrandLogo';
 import { GlassSurface, type GlassTarget } from '@/components/common/GlassSurface';
+import { normalizeSocial } from '@/constants/socials';
 import { theme } from '@/constants/theme';
 import type { MyCard } from '@/types/models';
 import { getCardLinks, makeCardDraft, PERSONA_DETAILS, SOCIAL_LABELS } from '@/utils/cardIdentity';
@@ -10,8 +12,6 @@ import { validateExternalUrl, type LinkDestination } from '@/utils/urlSecurity';
 
 import { CardAction, CardIcon } from './CardVisuals';
 
-const monograms = { portfolio: '↗', linkedin: 'in', github: 'GH', instagram: 'IG', facebook: 'f',
-  messenger: 'M', tiktok: '♪', discord: 'D', steam: 'S' } as Partial<Record<string, string>>;
 const finish = { tint: theme.cardDeck.frost, fallback: theme.cardDeck.material };
 
 export const PersonaCardItem = memo(function PersonaCardItem({ card, position, count, target, onEdit, onLink }: {
@@ -24,8 +24,12 @@ export const PersonaCardItem = memo(function PersonaCardItem({ card, position, c
   const links = getCardLinks(card);
   const { width } = useWindowDimensions();
   const rows = [
-    ...(links.find((link) => link.key === 'portfolio') ? [{ key: 'portfolio', label: 'Portfolio', handle: '' }] : []),
-    ...persona.socials.flatMap((key) => draft[key] ? [{ key, label: SOCIAL_LABELS[key], handle: draft[key] }] : []),
+    ...(links.some((link) => link.key === 'portfolio') ? [{ key: 'portfolio' as const, label: 'Portfolio', handle: '' }] : []),
+    ...persona.socials.flatMap((key) => {
+      const checked = normalizeSocial(key === 'discord' ? { platform: key, handle: draft[key] ?? '', numericUserId: draft.discordId } :
+        { platform: key, handle: draft[key] ?? '' });
+      return checked.status === 'VALID' ? [{ key, label: SOCIAL_LABELS[key], handle: checked.value.handle }] : [];
+    }),
   ];
 
   return (
@@ -34,10 +38,10 @@ export const PersonaCardItem = memo(function PersonaCardItem({ card, position, c
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%">
           <Defs><LinearGradient id="personaLight" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={accent} stopOpacity=".32" />
-            <Stop offset=".29" stopColor={accent} stopOpacity=".04" />
-            <Stop offset=".69" stopColor={accent} stopOpacity="0" />
-            <Stop offset="1" stopColor={accent} stopOpacity=".35" />
+            <Stop offset={0} stopColor={accent} stopOpacity={0.32} />
+            <Stop offset={0.29} stopColor={accent} stopOpacity={0.04} />
+            <Stop offset={0.69} stopColor={accent} stopOpacity={0} />
+            <Stop offset={1} stopColor={accent} stopOpacity={0.35} />
           </LinearGradient></Defs>
           <Rect width="100%" height="100%" fill="url(#personaLight)" />
         </Svg>
@@ -64,7 +68,7 @@ export const PersonaCardItem = memo(function PersonaCardItem({ card, position, c
           const result = link ? validateExternalUrl(link.url) : null;
           const destination = result?.status === 'VALID' ? result.value : null;
           const content = <>
-            <View style={[styles.platform, { backgroundColor: accent + '36' }]}><Text style={styles.monogram}>{monograms[key]}</Text></View>
+            <BrandLogo brand={key} placement="profile" fallback={key === 'portfolio' ? 'link' : 'social'} />
             <Text numberOfLines={1} style={styles.linkCopy}>
               <Text style={styles.linkLabel}>{label}</Text>{handle ? ' · ' + handle : ''}
             </Text>
@@ -97,8 +101,6 @@ const styles = StyleSheet.create({
   links: { gap: 6, borderTopColor: theme.glass.border, borderTopWidth: 1, paddingTop: 9 },
   linkRow: { minHeight: 44, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 9,
     paddingVertical: 5, backgroundColor: theme.cardDeck.control, borderWidth: 1, borderColor: theme.glass.border },
-  platform: { width: 26, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  monogram: { fontSize: 12, fontWeight: '800', color: theme.colors.text },
   linkCopy: { ...theme.typography.secondary, flex: 1, color: theme.colors.text },
   linkLabel: { fontWeight: '700' },
   edit: { borderColor: theme.glass.border },

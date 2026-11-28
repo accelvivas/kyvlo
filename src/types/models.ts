@@ -31,7 +31,7 @@ export type MyCardRow = {
 
 export type VaultQrRow = {
   id: string; title: string; category: string; render_type: string; payload_ref: string;
-  image_uri: string | null; is_sensitive: number; is_pinned: number; created_at: string;
+  image_uri: string | null; is_sensitive: number; is_pinned: number; created_at: string; payment_brand?: string | null;
 };
 
 export type SavedContactRow = {
@@ -54,9 +54,11 @@ export type MyCard = {
   sortOrder: number; updatedAt: string; dataWarnings: string[];
 };
 
+export type PaymentBrand = 'gcash' | 'gotyme';
+
 export type VaultQr = {
   id: string; title: string; category: QrCategory; renderType: RenderType;
-  imageUri: string | null; isSensitive: boolean; isPinned: boolean; createdAt: string;
+  imageUri: string | null; isSensitive: boolean; isPinned: boolean; createdAt: string; paymentBrand?: PaymentBrand;
 };
 
 export type SavedContact = {

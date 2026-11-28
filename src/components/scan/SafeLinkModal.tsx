@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { CardAction } from '@/components/cards/CardVisuals';
 import { theme } from '@/constants/theme';
 import { openConfirmedScanLink } from '@/utils/scanSession';
-import { describeScanDestination } from '@/utils/scanDestination';
+import { describeScanDestination, scanProfilePlatform } from '@/utils/scanDestination';
 import type { LinkDestination } from '@/utils/urlSecurity';
 
 import { ScanReviewSheet } from './ScanReviewSheet';
@@ -37,6 +37,7 @@ export function SafeLinkModal({ destination, isCurrent, onClose, onScanAgain, sc
 
   return (
     <ScanReviewSheet title={onScanAgain && !confirming ? description.title : 'Review destination'} onClose={onClose}
+      brand={onScanAgain && !confirming ? scanProfilePlatform(destination) : undefined}
       onScanAgain={onScanAgain} busy={opening || busy} icon={description.kind === 'payment' ? 'payment' : description.kind === 'contact' ? 'contact' : 'link'}>
       <View style={styles.address}>
         <Text style={styles.label}>{destination.scheme.toUpperCase()} · {web ? 'Host' : 'Recipient'}</Text>

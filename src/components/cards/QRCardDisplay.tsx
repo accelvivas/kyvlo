@@ -4,13 +4,14 @@ import { Alert, AppState, Linking, StyleSheet, Text } from 'react-native';
 import { QRPresentation } from '@/components/common/QRPresentation';
 import { VectorQr } from '@/components/common/VectorQr';
 import { theme } from '@/constants/theme';
-import type { CardMode } from '@/types/models';
+import type { CardMode, CardPrimaryLink } from '@/types/models';
+import { scanProfilePlatform } from '@/utils/scanDestination';
 import { validateExternalUrl } from '@/utils/urlSecurity';
 import { CardAction } from './CardVisuals';
 
-type Props = { value: string; mode: CardMode; name: string; onClose: () => void };
+type Props = { value: string; mode: CardMode; name: string; platform?: CardPrimaryLink; onClose: () => void };
 
-export function QRCardDisplay({ value, mode, name, onClose }: Props) {
+export function QRCardDisplay({ value, mode, name, platform, onClose }: Props) {
   const [openFailed, setOpenFailed] = useState(false);
   const live = useRef(false);
   useEffect(() => {
@@ -18,6 +19,7 @@ export function QRCardDisplay({ value, mode, name, onClose }: Props) {
     return () => { live.current = false; };
   }, []);
   const destination = mode === 'primary_link' ? validateExternalUrl(value) : null;
+  const identified = destination?.status === 'VALID' ? scanProfilePlatform(destination.value) : undefined;
 
   function confirmOpen() {
     const checked = validateExternalUrl(value);
@@ -42,6 +44,7 @@ export function QRCardDisplay({ value, mode, name, onClose }: Props) {
 
   return (
     <QRPresentation title={name || (mode === 'vcard' ? 'Contact card' : 'Profile link')}
+      brand={identified === platform ? identified : undefined} brandPlacement="profile"
       eyebrow={mode === 'vcard' ? 'CONTACT CARD · VCARD' : 'PROFILE · DIRECT LINK'} onClose={onClose}
       detail={mode === 'vcard' ? 'Scan with another phone to add this contact.' : 'Scan with another phone to open this profile.'}
       actions={<>

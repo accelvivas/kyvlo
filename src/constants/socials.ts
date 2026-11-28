@@ -12,6 +12,10 @@ export const SOCIAL_URL_PRESETS = {
 } as const;
 
 export type SocialPreset = keyof typeof SOCIAL_URL_PRESETS;
+export const SOCIAL_LABELS: Record<SocialPreset, string> = {
+  linkedin: 'LinkedIn', github: 'GitHub', facebook: 'Facebook', messenger: 'Messenger',
+  instagram: 'Instagram', tiktok: 'TikTok', discord: 'Discord', steam: 'Steam',
+};
 export type SocialInput =
   | { platform: Exclude<SocialPreset, 'discord'>; handle: string }
   | { platform: 'discord'; handle: string; numericUserId?: string };

@@ -18,6 +18,7 @@ import { VaultError } from '@/db/vaultSecrets';
 import { QR_CATEGORIES, type QrCategory } from '@/types/models';
 import type { CropRegion, GalleryDetection } from '@/utils/galleryDecode';
 import { classifyQr } from '@/utils/qrClassifier';
+import { qrProfilePlatform } from '@/utils/scanDestination';
 import { prepareVaultDraft, type GalleryChoice, type VaultDraft } from '@/utils/vaultDraft';
 import { detectVaultGalleryImage, galleryDetectionMessage, pickVaultGalleryImage, waitForGalleryForeground, type GalleryImage } from '@/utils/vaultGallery';
 import { releaseVaultPickerImage } from '@/utils/vaultImageFiles';
@@ -376,6 +377,7 @@ export default function AddVaultItemScreen() {
           <QRPresentation eyebrow="QR PREVIEW" title={draft.value.renderType === 'vector'
             ? safeVaultTitle(draft.value.title, draft.value.payload, draft.value.isSensitive === true) : draft.value.title}
             detail={VAULT_CATEGORIES[draft.value.category] + ' · ' + (draft.value.renderType === 'image' ? 'Original image' : 'Vector QR')}
+            brand={draft.value.renderType === 'vector' && !draft.value.isSensitive ? qrProfilePlatform(draft.value.payload) : undefined}
             protectedTone={draft.value.isSensitive} closeLabel="Back to editor" onClose={() => setPreview(false)}
             actions={<CardAction label="Save QR" appearance="primary" disabled={disabled}
               onPress={() => { setPreview(false); void save(); }} />}>

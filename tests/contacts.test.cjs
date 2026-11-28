@@ -39,7 +39,7 @@ test('v4 upgrade retains legacy data and backfills searchable Unicode and relati
   const { sql, db, repo } = fixture();
   try {
     await migrateDatabase(db);
-    sql.exec("ALTER TABLE saved_contacts DROP COLUMN relationship_tag; ALTER TABLE saved_contacts DROP COLUMN vcard_details_json; ALTER TABLE saved_contacts DROP COLUMN search_key; PRAGMA user_version = 4;");
+    sql.exec("ALTER TABLE saved_contacts DROP COLUMN relationship_tag; ALTER TABLE saved_contacts DROP COLUMN vcard_details_json; ALTER TABLE saved_contacts DROP COLUMN search_key; ALTER TABLE vault_qrs DROP COLUMN payment_brand; PRAGMA user_version = 4;");
     sql.prepare('INSERT INTO saved_contacts (id, full_name, category_tag, raw_payload, note, socials_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('contact-legacy', 'Éva 李', 'Client', 'old payload', 'Archive', '[{"platform":"github","value":"evadev"}]', '2026-11-25T00:00:00.000Z');
     await migrateDatabase(db);
