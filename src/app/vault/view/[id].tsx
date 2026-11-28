@@ -173,7 +173,7 @@ function Item({ item, repo, onUpdate }: { item: VaultQr; repo: VaultRepository; 
           <Text style={styles.section}>Display logo</Text>
           <Text style={styles.hint}>Choose a logo for this saved QR. Your choice does not verify its issuer.</Text>
           <View style={styles.options}>
-            {([{ id: null, label: 'Generic' }, { id: 'gcash', label: 'GCash' }, { id: 'gotyme', label: 'GoTyme' }] as const).map(({ id, label }) =>
+            {([{ id: null, label: 'Generic' }, { id: 'gcash', label: 'GCash' }, { id: 'gotyme', label: 'GoTyme' }, { id: 'maribank', label: 'MariBank (SG)' }] as const).map(({ id, label }) =>
               <CardAction key={label} label={label} selected={(item.paymentBrand ?? null) === id} disabled={operation !== null}
                 trailing={id ? <BrandLogo brand={id} placement="payment" framed={false} fallback="payment" /> : undefined}
                 onPress={() => { void setPaymentBrand(id); }} />)}

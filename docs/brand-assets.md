@@ -27,6 +27,7 @@ The user supplied and approved these files for KYVLO. The upload is the source o
 | Steam | `assets/images/Steam.png` | Configured profile, handle editor, and recognized destinations |
 | GCash | `assets/images/GCash.jpg` | Manually assigned payment display logo |
 | GoTyme | `assets/images/GoTyme.jpg` | Manually assigned payment display logo |
+| MariBank (SG) | `assets/images/Maribank.png` | Manually assigned payment display logo. The supplied art includes the SG badge. |
 
 Choose **Display logo** on a payment QR’s detail screen. SQLite stores this choice separately from the title and payload. Existing records start with the generic icon. The choice identifies the selected artwork and does not verify a QR issuer.
 

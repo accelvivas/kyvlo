@@ -15,7 +15,7 @@ require.extensions['.ts'] = (module, filename) => {
 };
 
 const { decodeGalleryImage, focusedRegions, fullRegion, pixelCrop, scanGalleryPng, selectedGalleryAsset } = require('../src/utils/galleryDecode.ts');
-const { prepareVaultDraft } = require('../src/utils/vaultDraft.ts');
+const { canAttemptVaultDraft, prepareVaultDraft } = require('../src/utils/vaultDraft.ts');
 const { classifyQr } = require('../src/utils/qrClassifier.ts');
 const { needsVaultProtection, suggestedVaultCategory } = require('../src/utils/vaultPolicy.ts');
 const { VaultError } = require('../src/db/vaultSecrets.ts');
@@ -258,4 +258,16 @@ test('preserves eligible originals only after public confirmation and routes Wi-
     assert.equal(draft(payload, 'other', 'image', true).status, 'DANGEROUS');
     assert.equal(draft(payload, category, 'vector', false).value.isSensitive, true);
   }
+});
+
+test('a decoded gallery QR allows validation even when title or public consent is missing', () => {
+  const content = { kind: 'gallery', mode: 'image', publicConfirmed: false,
+    choice: { kind: 'one', uri: 'file:///fixture.png', payload: 'https://example.test/public' } };
+  const draft = { category: 'other', title: '', protected: false, content };
+  assert.equal(canAttemptVaultDraft({ ...content, choice: null }), false);
+  assert.equal(canAttemptVaultDraft({ ...content, choice: { kind: 'none' } }), false);
+  assert.equal(canAttemptVaultDraft(content), true);
+  assert.equal(prepareVaultDraft(draft).field, 'title');
+  assert.equal(prepareVaultDraft({ ...draft, title: 'Fixture' }).field, 'image');
+  assert.equal(prepareVaultDraft({ ...draft, title: 'Fixture', content: { ...content, publicConfirmed: true } }).status, 'VALID');
 });

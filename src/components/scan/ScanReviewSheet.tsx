@@ -20,9 +20,9 @@ const icons = {
 const enter = FadeInDown.duration(190).reduceMotion(ReduceMotion.System);
 const sheetFinish = { tint: theme.cardDeck.frost, fallback: theme.colors.surface };
 
-export function ScanReviewSheet({ title, icon, brand, children, onClose, onScanAgain, busy = false }: {
+export function ScanReviewSheet({ title, icon, brand, children, onClose, onScanAgain, busy = false, embedded = false }: {
   title: string; icon?: keyof typeof icons; brand?: BrandId; children: ReactNode;
-  onClose: () => void; onScanAgain?: () => void; busy?: boolean;
+  onClose: () => void; onScanAgain?: () => void; busy?: boolean; embedded?: boolean;
 }) {
   const heading = useRef<ComponentRef<typeof Text>>(null);
   function focusHeading() {
@@ -30,10 +30,8 @@ export function ScanReviewSheet({ title, icon, brand, children, onClose, onScanA
     if (node && Platform.OS !== 'web') AccessibilityInfo.sendAccessibilityEvent(node, 'focus');
   }
 
-  return (
-    <Modal visible transparent animationType="none" presentationStyle="overFullScreen" onShow={focusHeading}
-      onRequestClose={() => { if (!busy) onClose(); }}>
-      <SafeAreaView style={styles.page} accessibilityViewIsModal>
+  const content = (
+      <SafeAreaView style={[styles.page, embedded && styles.embedded]} accessibilityViewIsModal>
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Animated.View entering={enter} style={styles.container}>
             <GlassSurface variant="modal" radius={26} blurEnabled intensity="soft" finish={sheetFinish} style={styles.sheet}>
@@ -62,12 +60,16 @@ export function ScanReviewSheet({ title, icon, brand, children, onClose, onScanA
           </Animated.View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </Modal>
+  );
+  return embedded ? content : (
+    <Modal visible transparent animationType="none" presentationStyle="overFullScreen" onShow={focusHeading}
+      onRequestClose={() => { if (!busy) onClose(); }}>{content}</Modal>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: 'rgba(6,9,16,0.84)' },
+  embedded: { backgroundColor: theme.colors.background },
   fill: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.sm },
   container: { maxHeight: '94%', width: '100%', maxWidth: 560, alignSelf: 'center', flexShrink: 1 },
   sheet: { flexShrink: 1 },

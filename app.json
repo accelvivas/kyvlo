@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.kyvlo.app",
+      "icon": "./assets/images/KYVLO ICON.png",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
@@ -25,12 +26,6 @@
         "android.permission.DETECT_SCREEN_CAPTURE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      },
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -42,9 +37,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0D12",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#000000"
         }
       ],
       "expo-sqlite",
@@ -53,6 +46,16 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "988c2120-d7ed-4f57-b1dc-c18bf14f4c91"
+      }
     }
   }
 }

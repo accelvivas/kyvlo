@@ -21,6 +21,8 @@ const { createCardsRepository } = require('../src/db/cardsRepo.ts');
 const { migrateDatabase } = require('../src/db/client.ts');
 const { getCardLinks, getCardQr, makeCardDraft, orderPersonaCards, validateCardDraft } = require('../src/utils/cardIdentity.ts');
 const { parseVCard } = require('../src/utils/vcard.ts');
+const { openConfirmedScanLink, scanLinkReview } = require('../src/utils/scanSession.ts');
+const { validateExternalUrl } = require('../src/utils/urlSecurity.ts');
 const { theme } = require('../src/constants/theme.ts');
 const { qrModules, qrPixelSize } = require('../src/utils/qrModules.ts');
 
@@ -82,6 +84,25 @@ function validValue(result) {
   assert.equal(result.status, 'VALID', result.message);
   return result.value;
 }
+
+test('current initialized database skips seed writes and still repairs a missing persona', async (t) => {
+  const { db, sql, cards } = fixture();
+  t.after(() => sql.close());
+  await migrateDatabase(db);
+  const existing = await cards.getByPersona('professional');
+  await cards.update(existing.id, { fullName: 'Keep this identity' });
+  let writes = 0;
+  let transactions = 0;
+  const tracked = { ...db, async runAsync(...args) { writes++; return db.runAsync(...args); },
+    async withTransactionAsync(work) { transactions++; return db.withTransactionAsync(work); } };
+  await migrateDatabase(tracked);
+  assert.deepEqual({ writes, transactions }, { writes: 0, transactions: 0 });
+  sql.exec("DELETE FROM my_cards WHERE persona = 'gaming'");
+  await migrateDatabase(tracked);
+  assert.equal(transactions, 1);
+  assert.deepEqual((await cards.getAll()).map((card) => card.persona), ['professional', 'social', 'gaming']);
+  assert.equal((await cards.getByPersona('professional')).fullName, 'Keep this identity');
+});
 
 function decodeMatrix(payload) {
   // Use the same qrcode encoder resolved by the renderer and decode its pixels independently.
@@ -197,6 +218,14 @@ test('vCard and direct link QR matrices decode to the committed values', async (
   const direct = validValue(getCardQr(card));
   assert.equal(direct, 'https://github.com/renee');
   assert.equal(decodeMatrix(direct), direct);
+  const destination = validValue(validateExternalUrl(direct));
+  assert.equal(scanLinkReview(destination).address, direct);
+  const opened = [];
+  const open = async (href) => { opened.push(href); };
+  assert.equal(await openConfirmedScanLink(destination, false, () => true, open), 'blocked');
+  assert.equal(await openConfirmedScanLink(destination, true, () => false, open), 'blocked');
+  assert.equal(await openConfirmedScanLink(destination, true, () => true, open), 'opened');
+  assert.deepEqual(opened, [direct]);
   assert.equal(getCardQr({ ...card, primaryLinkPlatform: 'portfolio',
     websiteUrl: 'https://example.com/' + 'a'.repeat(1050) }).status, 'OVER_LIMIT');
 });

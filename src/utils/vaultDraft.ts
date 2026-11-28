@@ -27,6 +27,10 @@ export function decodedGalleryQr(results: unknown) {
   return matches.length === 1 ? { kind: 'one', payload: matches[0] } as const : { kind: 'none' } as const;
 }
 
+export function canAttemptVaultDraft(content: VaultDraft['content']) {
+  return content.kind !== 'gallery' || (content.choice?.kind === 'one' && Boolean(content.choice.payload));
+}
+
 export function prepareVaultDraft(draft: VaultDraft): ProtocolResult<CreateVaultQrInput> {
   const title = draft.title.trim();
   if (!title) return failure('EMPTY', 'Enter a title.', 'title');

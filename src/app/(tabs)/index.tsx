@@ -127,10 +127,10 @@ function CardSharing({ card, pending, saveMode }: { card: MyCard; pending: boole
   const [error, setError] = useState(false);
   const foreground = useForegroundRoute();
   const reduced = useReducedMotion();
-  const links = getCardLinks(card);
+  const links = useMemo(() => getCardLinks(card), [card]);
   const primary = links.find((link) => link.key === card.primaryLinkPlatform);
   const mode: CardMode = selecting ? 'primary_link' : card.defaultMode;
-  const qr = getCardQr(card);
+  const qr = useMemo(() => getCardQr(card), [card]);
 
   useFocusEffect(useCallback(() => {
     const subscription = AppState.addEventListener('change', (state) => {

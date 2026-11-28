@@ -19,7 +19,7 @@ import { QR_CATEGORIES, type QrCategory } from '@/types/models';
 import type { CropRegion, GalleryDetection } from '@/utils/galleryDecode';
 import { classifyQr } from '@/utils/qrClassifier';
 import { qrProfilePlatform } from '@/utils/scanDestination';
-import { prepareVaultDraft, type GalleryChoice, type VaultDraft } from '@/utils/vaultDraft';
+import { canAttemptVaultDraft, prepareVaultDraft, type GalleryChoice, type VaultDraft } from '@/utils/vaultDraft';
 import { detectVaultGalleryImage, galleryDetectionMessage, pickVaultGalleryImage, waitForGalleryForeground, type GalleryImage } from '@/utils/vaultGallery';
 import { releaseVaultPickerImage } from '@/utils/vaultImageFiles';
 import { canPreserveVaultImage, needsVaultProtection, safeVaultTitle, suggestedVaultCategory, VAULT_CATEGORIES } from '@/utils/vaultPolicy';
@@ -214,6 +214,7 @@ export default function AddVaultItemScreen() {
   const draft = prepareVaultDraft({ title, category, content, protected: protect });
   const fieldError = (field: string) => validate && draft.status !== 'VALID' && draft.field === field ? draft.message : undefined;
   const disabled = busy !== null;
+  const submissionDisabled = disabled || !canAttemptVaultDraft(content);
 
   async function save() {
     if (operation.current || committed.current || AppState.currentState !== 'active') return;
@@ -367,7 +368,7 @@ export default function AddVaultItemScreen() {
         )}
         {validate && draft.status !== 'VALID' && !['title', 'ssid', 'password'].includes(draft.field ?? '') &&
           !(method === 'text' && draft.field === 'payload') && <Notice message={draft.message} />}
-        {method === 'gallery' && choice?.payload && !imageMode && draft.status === 'OVER_LIMIT' &&
+        {!validate && method === 'gallery' && choice?.payload && !imageMode && draft.status === 'OVER_LIMIT' &&
           <Notice message={draft.message} />}
         {notice && <Notice message={notice.message} />}
         {notice?.itemId && <GlassAction label="Open existing code" onPress={() => {
@@ -391,10 +392,10 @@ export default function AddVaultItemScreen() {
           </QRPresentation>
         )}
         <View style={styles.footer}>
-          <CardAction label="Preview" icon="qr" disabled={disabled || (method === 'gallery' && draft.status !== 'VALID')}
-            onPress={() => { setValidate(true); setPreview(true); }} />
+          <CardAction label="Preview" icon="qr" disabled={submissionDisabled}
+            onPress={() => { setValidate(true); if (draft.status === 'VALID') setPreview(true); }} />
           <CardAction label={busy === 'save' ? 'Saving…' : 'Save QR'} appearance="primary"
-            disabled={disabled || (method === 'gallery' && draft.status !== 'VALID')} onPress={() => { void save(); }} />
+            disabled={submissionDisabled} onPress={() => { void save(); }} />
         </View>
       </View>
       {cropping && galleryImage && <GalleryCrop source={galleryImage} onCancel={() => setCropping(false)}

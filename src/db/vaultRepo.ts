@@ -17,7 +17,10 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
 const openViews = new Map<string, () => void>();
 let promptOwner: symbol | null = null;
 
-function metadata(row: VaultQrRow): VaultQr {
+type VaultMetadataRow = Omit<VaultQrRow, 'payload_ref'>;
+const vaultMetadataColumns = 'id, title, category, render_type, image_uri, is_sensitive, is_pinned, created_at, payment_brand';
+
+function metadata(row: VaultMetadataRow): VaultQr {
   return {
     id: assertId(row.id),
     title: text(row.title, 'title'),
@@ -26,7 +29,7 @@ function metadata(row: VaultQrRow): VaultQr {
     imageUri: row.is_sensitive === 1 ? null : row.image_uri,
     isSensitive: storedBoolean(row.is_sensitive, 'is_sensitive'),
     isPinned: storedBoolean(row.is_pinned, 'is_pinned'),
-    ...(row.category === 'payment' && (row.payment_brand === 'gcash' || row.payment_brand === 'gotyme')
+    ...(row.category === 'payment' && (row.payment_brand === 'gcash' || row.payment_brand === 'gotyme' || row.payment_brand === 'maribank')
       ? { paymentBrand: row.payment_brand } : {}),
     createdAt: assertStoredTimestamp(row.created_at, 'created_at'),
   };
@@ -340,11 +343,11 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
       openViews.get(id)?.();
       return write(input, previous, signal);
     })),
-    list: () => shield(async () => (await db.getAllAsync<VaultQrRow>(
-      'SELECT * FROM vault_qrs ORDER BY is_pinned DESC, created_at DESC, id',
+    list: () => shield(async () => (await db.getAllAsync<VaultMetadataRow>(
+      `SELECT ${vaultMetadataColumns} FROM vault_qrs ORDER BY is_pinned DESC, created_at DESC, id`,
     )).map(metadata)),
-    search: (query: string) => shield(async () => (await db.getAllAsync<VaultQrRow>(
-      'SELECT * FROM vault_qrs WHERE instr(lower(title), lower(?)) > 0 ORDER BY is_pinned DESC, created_at DESC, id',
+    search: (query: string) => shield(async () => (await db.getAllAsync<VaultMetadataRow>(
+      `SELECT ${vaultMetadataColumns} FROM vault_qrs WHERE instr(lower(title), lower(?)) > 0 ORDER BY is_pinned DESC, created_at DESC, id`,
       text(query, 'search query', 256),
     )).map(metadata)),
     get: (id: string) => shield(async () => {
@@ -362,7 +365,7 @@ export function createVaultRepository(db: SQLiteDatabase, security: VaultSecurit
     setPaymentBrand: (id: string, brand: PaymentBrand | null) => shield(() => serialize(async () => {
       const entry = await row(id);
       if (!entry) throw new VaultError('not_found', 'Vault item not found.');
-      if (entry.category !== 'payment' || (brand !== null && brand !== 'gcash' && brand !== 'gotyme')) {
+      if (entry.category !== 'payment' || (brand !== null && brand !== 'gcash' && brand !== 'gotyme' && brand !== 'maribank')) {
         throw new VaultError('invalid_input', 'Choose a supported logo for a payment QR.');
       }
       await db.runAsync('UPDATE vault_qrs SET payment_brand = ? WHERE id = ?', [brand, id]);

@@ -54,7 +54,7 @@ export type MyCard = {
   sortOrder: number; updatedAt: string; dataWarnings: string[];
 };
 
-export type PaymentBrand = 'gcash' | 'gotyme';
+export type PaymentBrand = 'gcash' | 'gotyme' | 'maribank';
 
 export type VaultQr = {
   id: string; title: string; category: QrCategory; renderType: RenderType;

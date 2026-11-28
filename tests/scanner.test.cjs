@@ -10,7 +10,7 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(outputText, filename);
 };
 
-const { createScanSession, canMountScanner, scanDisplayText, openConfirmedScanLink } = require('../src/utils/scanSession.ts');
+const { createScanSession, canMountScanner, scanDisplayText, scanLinkReview, openConfirmedScanLink } = require('../src/utils/scanSession.ts');
 const { classifyQr } = require('../src/utils/qrClassifier.ts');
 const { describeScanDestination, qrProfilePlatform } = require('../src/utils/scanDestination.ts');
 const { scannedQrPayload } = require('../src/utils/scannedQrPayload.ts');
@@ -130,7 +130,7 @@ test('brand registry bundles valid local images and honors surface-specific usag
   for (const [brand, file] of [['github', 'GIthub.png'], ['tiktok', 'Tiktok.png'], ['steam', 'Steam.png']]) {
     assert.ok(images[getBrandAsset(brand, 'profile').source - 1].endsWith(file));
   }
-  for (const [brand, file] of [['gcash', 'GCash.jpg'], ['gotyme', 'GoTyme.jpg']]) {
+  for (const [brand, file] of [['gcash', 'GCash.jpg'], ['gotyme', 'GoTyme.jpg'], ['maribank', 'Maribank.png']]) {
     assert.ok(images[getBrandAsset(brand, 'payment').source - 1].endsWith(file));
     assert.equal(getBrandAsset(brand, 'destination'), undefined);
   }
@@ -153,6 +153,21 @@ test('all four formats classify and invalid protocols stay inert', () => {
   assert.equal(classifyQr('  ').status, 'EMPTY');
   assert.equal(classifyQr('x'.repeat(8193)).status, 'OVER_LIMIT');
   assert.equal(scanDisplayText('One\nTwo\u202e🌿'), 'One\nTwo🌿');
+});
+
+test('scan review hides private link parameters and keeps the full URL only for confirmed opening', async () => {
+  const href = 'https://example.test/account?token=fixture#fragment';
+  const { destination } = classifyQr(href).value;
+  assert.deepEqual(scanLinkReview(destination), {
+    address: 'https://example.test/account', hasHiddenParameters: true, clipboardAllowed: false,
+  });
+  assert.equal(scanLinkReview(classifyQr('https://example.test/public').value.destination).clipboardAllowed, true);
+  for (const uri of ['tel:+123456789', 'mailto:fixture@example.test', 'https://paypal.me/fixture']) {
+    assert.equal(scanLinkReview(classifyQr(uri).value.destination).clipboardAllowed, false);
+  }
+  const opened = [];
+  assert.equal(await openConfirmedScanLink(destination, true, () => true, async (value) => { opened.push(value); }), 'opened');
+  assert.deepEqual(opened, [href]);
 });
 
 test('an opener runs only for a current, unchanged and explicitly confirmed destination', async () => {

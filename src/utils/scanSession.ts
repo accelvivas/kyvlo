@@ -1,4 +1,5 @@
 import { validateExternalUrl, type LinkDestination } from './urlSecurity';
+import { needsVaultProtection } from './vaultPolicy';
 
 export type ScanPhase = 'camera' | 'gallery' | 'review' | 'paused';
 type Snapshot = { phase: ScanPhase; ticket: number };
@@ -39,6 +40,16 @@ export function canMountScanner(input: { foreground: boolean; granted: boolean; 
 
 export function scanDisplayText(value: string) {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
+
+export function scanLinkReview(destination: LinkDestination) {
+  const href = destination.href;
+  const separator = href.search(/[?#]/);
+  return {
+    address: separator < 0 ? href : href.slice(0, separator),
+    hasHiddenParameters: separator >= 0,
+    clipboardAllowed: !needsVaultProtection(href, 'other'),
+  };
 }
 
 export async function openConfirmedScanLink(

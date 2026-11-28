@@ -14,7 +14,7 @@ import { contactFromVCard, exportContact } from '@/utils/contactWallet';
 import type { QrContent } from '@/utils/qrClassifier';
 import { inspectPayload, type ProtocolResult } from '@/utils/protocolResult';
 import { describeScanDestination } from '@/utils/scanDestination';
-import { scanDisplayText } from '@/utils/scanSession';
+import { scanDisplayText, scanLinkReview } from '@/utils/scanSession';
 import { needsVaultProtection, VAULT_QR_BYTES } from '@/utils/vaultPolicy';
 import { serializeWifiQr } from '@/utils/wifiQr';
 
@@ -99,11 +99,12 @@ function VaultableReview({ value, isCurrent, onClose, onScanAgain }: Omit<Review
   const link = value.kind === 'URL' ? describeScanDestination(value.destination) : undefined;
   const payment = value.kind === 'PAYMENT' || link?.kind === 'payment';
   const protectedText = value.kind === 'TEXT' && needsVaultProtection(value.text, 'other');
-  const [details, setDetails] = useState(false);
+  const copyAllowed = value.kind === 'URL' ? scanLinkReview(value.destination).clipboardAllowed : value.kind === 'TEXT' && !protectedText;
   const qr = value.kind === 'WIFI' ? serializeWifiQr(value.network) : null;
   const payload = value.kind === 'TEXT' ? value.text : value.kind === 'URL' ? value.destination.href :
     value.kind === 'PAYMENT' ? value.payload : qr?.status === 'VALID' ? qr.value : '';
-  const protectOnSave = wifi || payment || protectedText || (value.kind === 'URL' && /[?#]/.test(payload));
+  const category = wifi ? 'wifi' : payment ? 'payment' : 'other';
+  const protectOnSave = wifi || needsVaultProtection(payload, category);
   const canSave = !inspectPayload(payload, VAULT_QR_BYTES);
 
   async function perform(action: 'copy' | 'save') {
@@ -113,7 +114,7 @@ function VaultableReview({ value, isCurrent, onClose, onScanAgain }: Omit<Review
     setNotice(undefined);
     try {
       if (action === 'copy') {
-        if (value.kind !== 'URL' && (value.kind !== 'TEXT' || protectedText)) return;
+        if (!copyAllowed || (value.kind !== 'URL' && value.kind !== 'TEXT')) return;
         const label = value.kind === 'URL' ? 'Link' : 'Text';
         const copied = await setStringAsync(value.kind === 'URL' ? value.destination.href : scanDisplayText(value.text));
         if (isCurrent()) setNotice(copied ? label + ' copied.' : 'Couldn’t copy this value.');
@@ -121,7 +122,7 @@ function VaultableReview({ value, isCurrent, onClose, onScanAgain }: Omit<Review
       }
       await createMobileVaultRepository(db).create({
         title: wifi ? 'Scanned Wi-Fi' : payment ? 'Scanned payment QR' : value.kind === 'URL' ? 'Scanned link' : 'Scanned text',
-        category: wifi ? 'wifi' : payment ? 'payment' : 'other',
+        category,
         renderType: 'vector',
         payload,
         isSensitive: protectOnSave,
@@ -146,7 +147,7 @@ function VaultableReview({ value, isCurrent, onClose, onScanAgain }: Omit<Review
   if (value.kind === 'URL') return <SafeLinkModal destination={value.destination} isCurrent={isCurrent}
     onClose={onClose} onScanAgain={onScanAgain} busy={working} scanActions={<>
       <View style={styles.actions}>
-        <GlassAction label="Copy Link" disabled={working} onPress={() => { void perform('copy'); }} />
+        {copyAllowed && <GlassAction label="Copy Link" disabled={working} onPress={() => { void perform('copy'); }} />}
         {saveAction}
       </View>
       {feedback}
@@ -163,16 +164,12 @@ function VaultableReview({ value, isCurrent, onClose, onScanAgain }: Omit<Review
           <Text style={styles.detail}>Use your device’s Wi-Fi settings to select this network. For a secured network, get the password from its owner.</Text>
         </>
       ) : value.kind === 'PAYMENT' ? (
-        <Text style={styles.detail}>{details
-          ? 'This QR contains structured payment data. Use the scanner in a compatible payment app and verify the recipient there.'
-          : 'This code carries payment data for a compatible payment app.'}</Text>
+        <Text style={styles.detail}>This QR contains structured payment data. Use the scanner in a compatible payment app and verify the recipient there.</Text>
       ) : protectedText ? (
         <Text style={styles.detail}>This code may contain private data. Save it as a protected QR.</Text>
       ) : <Text selectable style={styles.value}>{scanDisplayText(value.text)}</Text>}
       <View style={styles.actions}>
         {value.kind === 'TEXT' && !protectedText && <GlassAction label="Copy Text" primary disabled={working} onPress={() => { void perform('copy'); }} />}
-        {payment && <GlassAction label={details ? 'Hide Payment Details' : 'Show Payment Details'} selected={details}
-          primary onPress={() => setDetails(!details)} />}
         {saveAction}
       </View>
       {!canSave && <Text style={styles.detail}>This code exceeds the Vault’s storage limit for scannable vectors.</Text>}

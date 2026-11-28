@@ -54,10 +54,9 @@ export const VaultQRCard = memo(function VaultQRCard({ item, onOpen, onManage }:
               <Path d="M292 0H360V100H245C299 90 333 51 360 14V0Z" fill={theme.vault.facet} />
             </Svg>
           </View>
-          <View style={[styles.tile, { borderColor: accent + '78', backgroundColor: accent + '28' }]}>
-            <BrandLogo brand={item.paymentBrand} placement="payment" fallback={vaultCategoryIcons[item.category]}
-              fallbackColor={accent} framed={false} size={item.paymentBrand ? 'large' : 'medium'} />
-          </View>
+          <BrandLogo brand={item.paymentBrand} placement="payment" fallback={vaultCategoryIcons[item.category]}
+            fallbackColor={accent} size="medium" style={{ borderColor: accent + '78' }}
+            tile={{ size: 60, padding: 4, maxWidth: 50, maxHeight: 50, backgroundColor: accent + '28' }} />
           <View style={styles.copy}>
             <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
             <View style={styles.meta}>
@@ -80,7 +79,6 @@ const styles = StyleSheet.create({
   focus: { borderColor: theme.colors.focus },
   pressed: { borderColor: theme.colors.focus, opacity: 0.9 },
   card: { minHeight: 92, paddingHorizontal: 14, paddingVertical: 13, flexDirection: 'row', gap: 13, alignItems: 'center' },
-  tile: { width: 50, height: 50, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0, gap: 5 },
   title: { ...theme.typography.heading, fontSize: 19, color: theme.colors.text },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 5 },

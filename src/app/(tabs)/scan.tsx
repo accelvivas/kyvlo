@@ -57,11 +57,10 @@ export default function ScanScreen() {
     setPermission(null);
     try {
       const current = await Camera.getCameraPermissionsAsync();
-      // SDK 58 exposes this probe on web. Native platforms can report failures on mount.
-      const hardware = await CameraView.isAvailableAsync().catch(() => true);
       if (!route.current || revision !== permissionRevision.current || AppState.currentState !== 'active') return;
       setPermission(current);
-      setAvailable(hardware);
+      // Native camera availability is reported by the preview's mount callbacks.
+      setAvailable(true);
     } catch {
       if (route.current && revision === permissionRevision.current) {
         setAvailable(false);

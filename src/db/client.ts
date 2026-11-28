@@ -4,7 +4,7 @@ import type { Persona } from '../types/models';
 import { contactSearchKey } from '../utils/contactSearch';
 
 export const DATABASE_NAME = 'kyvlo.db';
-export const DATABASE_VERSION = 6;
+export const DATABASE_VERSION = 7;
 
 export type RepositoryErrorCode = 'invalid_input' | 'not_found' | 'conflict' | 'data_corruption' | 'database';
 
@@ -81,6 +81,10 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
   if (currentVersion > DATABASE_VERSION) {
     throw new RepositoryError('database', `Database version ${currentVersion} is newer than supported version ${DATABASE_VERSION}.`);
   }
+  if (currentVersion === DATABASE_VERSION) {
+    const seeded = await db.getFirstAsync<{ total: number }>('SELECT count(*) AS total FROM my_cards');
+    if (seeded?.total === personaSeeds.length) return;
+  }
   await db.withTransactionAsync(async () => {
     if (currentVersion < 1) {
       await db.execAsync(schemaV1);
@@ -155,6 +159,16 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
         ALTER TABLE vault_qrs ADD COLUMN payment_brand TEXT DEFAULT NULL
           CHECK (payment_brand IS NULL OR (category = 'payment' AND payment_brand IN ('gcash', 'gotyme')));
         PRAGMA user_version = 6;
+      `);
+    }
+    if (currentVersion < 7) {
+      await db.execAsync(`
+        ALTER TABLE vault_qrs RENAME COLUMN payment_brand TO previous_payment_brand;
+        ALTER TABLE vault_qrs ADD COLUMN payment_brand TEXT DEFAULT NULL
+          CHECK (payment_brand IS NULL OR (category = 'payment' AND payment_brand IN ('gcash', 'gotyme', 'maribank')));
+        UPDATE vault_qrs SET payment_brand = previous_payment_brand WHERE previous_payment_brand IS NOT NULL;
+        ALTER TABLE vault_qrs DROP COLUMN previous_payment_brand;
+        PRAGMA user_version = 7;
       `);
     }
   });

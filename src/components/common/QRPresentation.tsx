@@ -34,9 +34,9 @@ export function QRBadge({ locked = false }: { locked?: boolean }) {
 }
 
 export function QRPresentation({ title, eyebrow, detail, children, actions, onClose, closeLabel = 'Close QR', protectedTone, embedded,
-  brand, brandPlacement = 'destination' }: {
+  brand, brandPlacement = 'destination', modalContent }: {
   title: string; eyebrow: string; detail?: string; children: ReactNode; actions?: ReactNode; onClose: () => void;
-  closeLabel?: string; protectedTone?: boolean; embedded?: boolean; brand?: BrandId; brandPlacement?: BrandPlacement;
+  closeLabel?: string; protectedTone?: boolean; embedded?: boolean; brand?: BrandId; brandPlacement?: BrandPlacement; modalContent?: ReactNode;
 }) {
   const logo = protectedTone ? undefined : getBrandAsset(brand, brandPlacement);
   const content = <>
@@ -60,7 +60,7 @@ export function QRPresentation({ title, eyebrow, detail, children, actions, onCl
     </SafeAreaView>
   </>;
   return embedded ? content :
-    <Modal visible animationType="none" presentationStyle="fullScreen" onRequestClose={onClose}>{content}</Modal>;
+    <Modal visible animationType="none" presentationStyle="fullScreen" onRequestClose={onClose}>{modalContent ?? content}</Modal>;
 }
 
 const styles = StyleSheet.create({

@@ -62,6 +62,23 @@ const image = { renderType: 'image', category: 'other', title: 'Public original'
 const { isVaultPickerImage, managedVaultImageName } = require('../src/utils/vaultImagePaths.ts');
 const { selectVaultCollection, vaultSummary } = require('../src/utils/vaultCollection.ts');
 
+test('Vault list and search fetch only presentation metadata from SQLite', async (t) => {
+  const { db, repo, security } = await fixture(t);
+  const saved = await repo.create({ ...publicText('synthetic secret'), title: 'Signed fixture', category: 'payment' });
+  const keys = [];
+  const reader = createVaultRepository({ ...db, async getAllAsync(query, params) {
+    const rows = await db.getAllAsync(query, params);
+    keys.push(Object.keys(rows[0]));
+    return rows;
+  } }, security);
+  assert.deepEqual(await reader.list(), [saved]);
+  assert.deepEqual(await reader.search('signed'), [saved]);
+  for (const columns of keys) {
+    assert.equal(columns.length, 9);
+    assert.ok(!columns.includes('payload_ref') && !columns.includes('public_fingerprint'));
+  }
+});
+
 test('an unavailable database stops startup before any migration writes', async () => {
   let enteredTransaction = false;
   await assert.rejects(migrateDatabase({
@@ -105,13 +122,21 @@ test('missing Vault rows produce a not-found result without opening protected st
 });
 
 test('payment logo is explicitly assigned and leaves the protected record intact', async (t) => {
-  const { repo, sql } = await fixture(t);
+  const { db, repo, sql } = await fixture(t);
   const item = await repo.create({ ...publicText('opaque payment'), title: 'GCash', category: 'payment' });
   assert.equal(item.paymentBrand, undefined);
   const read = () => sql.prepare('SELECT payload_ref, title, is_sensitive FROM vault_qrs WHERE id = ?').get(item.id);
   const before = read();
   await repo.setPaymentBrand(item.id, 'gcash');
   assert.equal(vaultSummary((await repo.list())[0]).paymentBrand, 'gcash');
+  sql.exec(`ALTER TABLE vault_qrs DROP COLUMN payment_brand;
+    ALTER TABLE vault_qrs ADD COLUMN payment_brand TEXT
+      CHECK (payment_brand IS NULL OR (category = 'payment' AND payment_brand IN ('gcash', 'gotyme')));
+    UPDATE vault_qrs SET payment_brand = 'gcash'; PRAGMA user_version = 6;`);
+  await migrateDatabase(db);
+  assert.equal((await repo.get(item.id)).paymentBrand, 'gcash');
+  await repo.setPaymentBrand(item.id, 'maribank');
+  assert.equal((await repo.get(item.id)).paymentBrand, 'maribank');
   assert.deepEqual(read(), before);
   await assert.rejects(repo.getPublicPayload(item.id), { code: 'authentication_denied' });
   await repo.setPaymentBrand(item.id, null);
@@ -370,7 +395,7 @@ test('v1 upgrade adds the journal and preserves existing rows', async (t) => {
   sql.exec("DROP TABLE vault_secret_keys; DROP INDEX idx_vault_public_fingerprint; ALTER TABLE vault_qrs DROP COLUMN public_fingerprint; ALTER TABLE my_cards DROP COLUMN primary_link_key; ALTER TABLE saved_contacts DROP COLUMN relationship_tag; ALTER TABLE saved_contacts DROP COLUMN vcard_details_json; ALTER TABLE saved_contacts DROP COLUMN search_key; ALTER TABLE vault_qrs DROP COLUMN payment_brand; PRAGMA user_version = 1; UPDATE my_cards SET title = 'Keep' WHERE sort_order = 0");
   await migrateDatabase(db);
   await migrateDatabase(db);
-  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, 6);
+  assert.equal(sql.prepare('PRAGMA user_version').get().user_version, DATABASE_VERSION);
   assert.equal(sql.prepare('SELECT title FROM my_cards WHERE sort_order = 0').get().title, 'Keep');
   assert.equal(sql.prepare('SELECT count(*) AS total FROM vault_secret_keys').get().total, 0);
 });
