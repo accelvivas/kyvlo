@@ -9,7 +9,6 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0D12",
     "ios": {
-      "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.kyvlo.app",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow Kyvlo to use the camera to scan QR codes."
@@ -17,7 +16,6 @@
     },
     "android": {
       "package": "com.kyvlo.app",
-      "icon": "./assets/images/KYVLO ICON.png",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
@@ -30,7 +28,7 @@
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/icon.png"
     },
     "plugins": [
       "expo-router",
